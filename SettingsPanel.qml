@@ -1203,6 +1203,7 @@ Item {
               { key: "stackIdleClose", label: "Close previews when not hovered after", type: "num", from: 0, to: 10000, step: 250, unit: "ms", dflt: 0 },
               { key: "clickToMinimize", label: "Click a focused app to minimize it", type: "bool", dflt: false },
               { key: "previewUnfocusedOnly", label: "Skip window previews for the focused app", type: "bool", dflt: false },
+              { key: "unreadBadges", label: "Unread badges from apps", type: "bool", dflt: true },
 
               { section: "SHOW AND HIDE" },
               { key: "revealDelay", label: "Delay before showing", type: "num", from: 0, to: 600, step: 10, unit: "ms", dflt: 90 },

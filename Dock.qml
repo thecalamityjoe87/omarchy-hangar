@@ -816,6 +816,53 @@ Item {
   // last real window.
   property string focusedAddress: ""
 
+  // ------------------------------------------------------- unread badges
+  //
+  // `unreadBadges` (default on): apps' own unread counts, from the Unity
+  // LauncherEntry D-Bus API that Telegram, KDE apps, Electron apps and
+  // others send (scripts/unread-badges.py). Keyed by desktop id.
+  readonly property bool unreadBadges: flag("unreadBadges", true)
+  property var badges: ({})
+
+  Process {
+    id: badgeProc
+    running: root.unreadBadges && root.pluginDir !== ""
+    command: ["python3", "-I", root.pluginDir + "/scripts/unread-badges.py"]
+    stdout: SplitParser {
+      onRead: function(line) {
+        var f = String(line).split("\t")
+        if (f.length < 3 || !f[0]) return
+        var next = Object.assign({}, root.badges)
+        var count = parseInt(f[1]) || 0
+        if (count > 0 || f[2] === "1") next[f[0]] = { count: count, urgent: f[2] === "1" }
+        else delete next[f[0]]
+        root.badges = next
+      }
+    }
+    // The helper should live as long as the dock; if it dies, start over.
+    onExited: {
+      root.badges = ({})
+      if (root.unreadBadges) badgeRestart.restart()
+    }
+  }
+  Timer { id: badgeRestart; interval: 5000; onTriggered: badgeProc.running = root.unreadBadges }
+  onUnreadBadgesChanged: if (!unreadBadges) badges = ({})
+
+  // An item's badge, { count, urgent }, or null. Matched against the same
+  // ids that match its windows, plus its desktop entry's id.
+  function badgeFor(item, entry) {
+    if (!unreadBadges) return null
+    var ids = Object.keys(badges)
+    if (ids.length === 0) return null
+    var keys = running.matchKeys(item)
+    if (Util.isPlainObject(item) && item.desktop) keys.push(String(item.desktop).replace(/\.desktop$/, ""))
+    if (entry && entry.id) keys.push(String(entry.id).replace(/\.desktop$/, ""))
+    for (var i = 0; i < ids.length; i++)
+      for (var k = 0; k < keys.length; k++)
+        if (running.idMatch(keys[k], ids[i])) return badges[ids[i]]
+    return null
+  }
+
   Connections {
     target: Hyprland
     function onRawEvent(event) {

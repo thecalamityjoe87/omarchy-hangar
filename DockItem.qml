@@ -34,6 +34,8 @@ Item {
   readonly property string label: dock.itemLabel(modelData, entry)
   // This item's live windows, MRU-first. Empty for launch-only items.
   readonly property var wins: isRule ? [] : dock.windowsFor(modelData)
+  // The app's own unread count, { count, urgent } or null (Dock.badgeFor).
+  readonly property var unread: isRule || isFixed ? null : dock.badgeFor(modelData, entry)
   // Whether hovering opens the window previews: the app has windows, and
   // with `previewUnfocusedOnly` none of them is the one in focus.
   readonly property bool previewable: wins.length > 0 && !(dock.previewUnfocusedOnly
@@ -424,20 +426,28 @@ Item {
   }
 
   // The running indicator: lit for any item with a live window — pinned or
-  // not — in the theme accent. "dot" and "line" are the two shapes; "none"
-  // turns it off. It sits inside the slot, on the side facing the screen
-  // edge, so lighting up never reflows the dock.
-  Rectangle {
+  // not — in the theme accent, one mark per window (up to three), so how
+  // many are open reads at a glance. "dot" and "line" are the two shapes;
+  // "none" turns it off. It sits inside the slot, on the side facing the
+  // screen edge, so lighting up never reflows the dock.
+  Item {
+    id: indicator
     readonly property bool line: cell.dock.runningIndicator === "line"
+    readonly property int marks: Math.min(cell.wins.length, 3)
     // Centred on the icon as drawn, not the slot: both get rounded to whole
     // pixels, and a box and marker of different parity land half a pixel
     // apart, visible at fractional scales. Icon boxes are always even (see
-    // art.box), so the line is too, at one width for every item.
+    // art.box), so every length here is too.
     readonly property real iconMid: (cell.dock.vertical ? art.y + iconArt.y + iconArt.height / 2
                                                         : art.x + iconArt.x + iconArt.width / 2)
-    readonly property int along: line ? 2 * Math.round(cell.dock.slot * 0.19) : 5
+    // One window gets the full line; several get shorter dashes.
+    readonly property int markAlong: !line ? 5
+      : marks > 1 ? Math.max(4, 2 * Math.round(cell.dock.slot * 0.07))
+      : 2 * Math.round(cell.dock.slot * 0.19)
     readonly property int across: line ? 2 : 5
-    visible: !cell.isRule && cell.dock.runningIndicator !== "none" && cell.wins.length > 0
+    readonly property int markGap: line ? 2 : 3
+    readonly property int along: marks * markAlong + Math.max(0, marks - 1) * markGap
+    visible: !cell.isRule && cell.dock.runningIndicator !== "none" && marks > 0
     // Explicit geometry rather than anchors: swapping anchor sets when the
     // edge changes left one stale, and a verticalCenter+bottom pair
     // stretched the indicator over the whole tile.
@@ -452,33 +462,51 @@ Item {
       : (cell.dock.edge === "top" ? inset : parent.height - height - inset)
     width:  cell.dock.vertical ? across : along
     height: cell.dock.vertical ? along : across
-    radius: line ? 1 : 2.5
-    color: Color.accent
+
+    Repeater {
+      model: indicator.marks
+      delegate: Rectangle {
+        required property int index
+        readonly property int offset: index * (indicator.markAlong + indicator.markGap)
+        x: cell.dock.vertical ? 0 : offset
+        y: cell.dock.vertical ? offset : 0
+        width:  cell.dock.vertical ? indicator.across : indicator.markAlong
+        height: cell.dock.vertical ? indicator.markAlong : indicator.across
+        radius: indicator.line ? 1 : 2.5
+        color: Color.accent
+      }
+    }
   }
 
-  // Count badge on grouped icons. It shares the top-right corner with the
-  // pin badge, which only exists on hover — so the count yields to it then.
+  // Unread badge: the app's own count (or a dot when it only flags itself
+  // urgent), in the theme's urgent colour. Top-right, like the pin badge,
+  // and it yields to the pin badge while hovered.
   Rectangle {
-    readonly property bool shown: !cell.isRule && cell.wins.length > 1 && !pinBadge.shown
+    id: unreadBadge
+    readonly property int count: cell.unread ? cell.unread.count : 0
+    readonly property bool present: !!cell.unread && (count > 0 || cell.unread.urgent)
+    readonly property bool shown: present && !pinBadge.shown
     visible: opacity > 0
     opacity: shown ? 1 : 0
     Behavior on opacity { NumberAnimation { duration: 120 } }
 
-    height: Math.max(14, Math.round(cell.dock.slot * 0.32))
-    width: Math.max(height, Math.round(countText.implicitWidth + height * 0.45))
+    height: count > 0 ? Math.max(14, Math.round(cell.dock.slot * 0.32))
+                      : Math.max(9, Math.round(cell.dock.slot * 0.2))
+    width: count > 0 ? Math.max(height, Math.round(unreadText.implicitWidth + height * 0.45)) : height
     radius: height / 2
     anchors.right: art.right
     anchors.top: art.top
     anchors.rightMargin: Math.round(-height * 0.2)
     anchors.topMargin: Math.round(-height * 0.2)
-    color: Color.accent
+    color: Color.urgent
     border.width: 1
     border.color: Color.popups.background
 
     Text {
-      id: countText
+      id: unreadText
+      visible: unreadBadge.count > 0
       anchors.centerIn: parent
-      text: cell.wins.length
+      text: unreadBadge.count > 99 ? "99+" : unreadBadge.count
       color: Color.popups.background
       font.family: Style.font.family
       font.pixelSize: Math.round(parent.height * 0.68)

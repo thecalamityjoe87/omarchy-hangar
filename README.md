@@ -31,7 +31,8 @@ icons to reorder, and drag across the divider to pin or unpin. App icons
 can be colorized to the theme accent so arbitrary apps sit next to your
 curated glyphs as one set.
 
-Multiple windows of one app collapse to a single icon with a count badge.
+Multiple windows of one app collapse to a single icon; the running marker
+shows one dot or dash per window, up to three.
 Holding the pointer over a running icon for a beat opens a vertical stack of
 **live window previews** — even for a single window — click one to focus it,
 or hit the close badge on a preview to close that window. Once a stack is
@@ -157,6 +158,7 @@ Settings on the plugin entry:
 | `intellihide` | Keep the dock up unless a window overlaps it |
 | `clickToMinimize` | Clicking the icon of the app already in focus minimizes its window (Omarchy's minimize) |
 | `previewUnfocusedOnly` | Hovering an app only opens its window previews when none of its windows is in focus |
+| `unreadBadges` | Show apps' own unread counts on their icons (default on), from the Unity LauncherEntry D-Bus API that Telegram, KDE apps, Electron apps and others send. Read by [scripts/unread-badges.py](scripts/unread-badges.py) (needs python-gobject) |
 | `style`, `glassOpacity` | `"solid"` (default) or `"glass"` — the shell's glassy look, as on a glassy bar: the theme's bar background at `glassOpacity` (default 0.35) with Hyprland's blur behind it (needs [hypr/dock.lua](hypr/dock.lua)) |
 | `showAppGrid`, `appGridCommand` | An app-grid icon at the start. By default it opens the dock's own app grid: Omarchy's built-in dock grid (search, arrow keys, Enter; right-click to keep an app in the dock or uninstall it; drag an app onto the dock to pin it). Set `appGridCommand` to run another launcher instead. `omarchy-shell rdf.dock apps` toggles the grid, for a keybinding or the Omarchy menu (see below) |
 | `autoSize`, `iconFill` | Measure every icon's painted area and scale it so artwork from different icon sets looks the same size (default on; `iconFill` is the share of the slot the artwork fills, default 0.82). A per-item `iconScale` opts that item out |
