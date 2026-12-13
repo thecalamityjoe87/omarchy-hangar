@@ -239,6 +239,7 @@ PopupWindow {
       if (acts[row.actionIndex]) menu.dock.runDesktopAction(theEntry, acts[row.actionIndex])
     }
     else if (row.act === "click-action") menu.dock.requestClickAction(theItem, row.actionId)
+    else if (row.act === "launch" && theItem && theItem.__fixed === "apps") menu.dock.activate(theItem, theEntry)
     else if (row.act === "launch") menu.dock.launchNewWindow(theItem, theEntry)
     else if (row.act === "pin") menu.dock.requestPin(theItem)
     else if (row.act === "unpin") menu.dock.requestUnpin(theItem)

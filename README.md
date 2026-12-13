@@ -153,7 +153,7 @@ Settings on the plugin entry:
 | `clickToMinimize` | Clicking the icon of the app already in focus minimizes its window (Omarchy's minimize) |
 | `previewUnfocusedOnly` | Hovering an app only opens its window previews when none of its windows is in focus |
 | `style`, `glassOpacity` | `"solid"` (default) or `"glass"` — the shell's glassy look, as on a glassy bar: the theme's bar background at `glassOpacity` (default 0.35) with Hyprland's blur behind it (needs [hypr/dock.lua](hypr/dock.lua)) |
-| `showAppGrid`, `appGridCommand` | An app-grid icon at the start that opens the launcher (default command `omarchy-shell shell toggle isaac.app-grid {}`, the built-in dock's app grid hosted by the local isaac.app-grid plugin) |
+| `showAppGrid`, `appGridCommand` | An app-grid icon at the start. By default it opens the dock's own app grid: Omarchy's built-in dock grid (search, arrow keys, Enter; right-click to keep an app in the dock or uninstall it; drag an app onto the dock to pin it). Set `appGridCommand` to run another launcher instead. `omarchy-shell rdf.dock apps` toggles the grid, for a keybinding or the Omarchy menu (see below) |
 | `autoSize`, `iconFill` | Measure every icon's painted area and scale it so artwork from different icon sets looks the same size (default on; `iconFill` is the share of the slot the artwork fills, default 0.82). A per-item `iconScale` opts that item out |
 | `showTrash` | The Trash at the end, after a divider: click opens it, right-click to empty; the icon fills when it holds something |
 
@@ -193,6 +193,28 @@ font upgrade:
 
 ```bash
 ./scripts/build-glyphs.py                     # or --font /path/to/NerdFont.ttf
+```
+
+### App grid
+
+With `showAppGrid` on, the first item opens the dock's app grid: the one
+Omarchy's built-in dock has, carried in this plugin (`AppGrid.qml`,
+`AppSearch.js`, `AppLibrary.qml`) so it works with `omarchy.dock`
+disabled. It lists what Omarchy's launcher lists, searches the same way,
+and launches and uninstalls apps with Omarchy's own commands.
+
+Omarchy's menu (Apps) and `Super + Alt + Space` open the built-in dock's
+grid, which isn't there while `omarchy.dock` is disabled. To point both at
+this one, add to `~/.config/omarchy/extensions/omarchy-menu.jsonc`:
+
+```jsonc
+"apps": {"action":"omarchy-shell rdf.dock apps"},
+```
+
+and to `~/.config/hypr/bindings.lua`:
+
+```lua
+o.rebind("SUPER + ALT + SPACE", "Apps", { ipc = "rdf.dock.apps" })
 ```
 
 ### Click opens a Desktop Action
@@ -276,7 +298,13 @@ Edits to `shell.json` need none of this — the shell hot-reloads that on save.
 bin/        omarchy-dock-config, the interactive configurator
 hypr/       dock.lua — blur and layer rules for Hyprland
 config/     shell.dock.json — the starter dock entry for shell.json
-scripts/    dev-watch.sh — reload the shell while editing
+scripts/    dev-watch.sh — reload the shell while editing; icon-index.sh and
+            icon-extent.sh — the dock's icon lookup and sizing;
+            restore-minimized.sh — bring a minimized window back
+AppGrid.qml, AppSearch.js
+            Omarchy's app grid and app search, copied from Omarchy (MIT)
+AppLibrary.qml
+            the app list behind the grid
 ```
 
 ## Uninstall
@@ -300,3 +328,5 @@ installed another way is left alone.
 ## License
 
 [MIT](LICENSE)
+
+`AppGrid.qml` and `AppSearch.js` are from [Omarchy](https://github.com/basecamp/omarchy), also MIT.

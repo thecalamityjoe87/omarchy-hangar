@@ -224,6 +224,84 @@ Item {
   // the moment the pointer lands.
   readonly property int stackDelay: Math.round(num0("stackDelay", 300))
 
+  // ------------------------------------------------------------ app grid
+  // Omarchy's own app grid (AppGrid.qml, from its built-in dock) over this
+  // plugin's AppLibrary.qml. It calls back into the dock for the API below.
+  AppLibrary {
+    id: appLibrary
+    dock: root
+  }
+
+  AppGrid {
+    id: appGrid
+    appLibrary: appLibrary
+    dock: root
+  }
+
+  function openAppGrid() { appGrid.open() }
+
+  // The pinned item for a desktop id, or -1.
+  function pinnedIndexOf(desktopId) {
+    var id = appLibrary.normalizeDesktopId(desktopId).toLowerCase()
+    if (!id) return -1
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i]
+      if (!Util.isPlainObject(it) || !it.desktop) continue
+      if (appLibrary.normalizeDesktopId(it.desktop).toLowerCase() === id) return i
+    }
+    return -1
+  }
+
+  function isPinned(desktopId) { return pinnedIndexOf(desktopId) >= 0 }
+
+  function setPinned(desktopId, pinned) {
+    var id = appLibrary.normalizeDesktopId(desktopId)
+    if (!id) return
+    if (pinned) {
+      if (!isPinned(id)) Util.execDetached(configCmd + " pin " + Util.shellQuote(id))
+    } else {
+      var idx = pinnedIndexOf(id)
+      if (idx >= 0) Util.execDetached(configCmd + " unpin " + idx)
+    }
+  }
+
+  function launchEntry(entry) {
+    if (!entry) return
+    if (root.flag("hideOnLaunch", true)) root.close()
+    appLibrary.launch(entry.id, appLibrary.entryName(entry))
+  }
+
+  // An app dragged out of the grid: the dock comes up while it is carried,
+  // and a drop on the dock's edge of the screen pins it.
+  property bool externalDrag: false
+
+  function moveExternalDrag(screen, x, y) {
+    if (!externalDrag) {
+      externalDrag = true
+      held = true
+      root.open()
+    }
+  }
+
+  function endExternalDrag() {
+    if (!externalDrag) return
+    externalDrag = false
+    held = false
+    if (!wantOpen) hideTimer.restart()
+  }
+
+  function dropExternalDrag(screen, x, y, desktopId) {
+    var h = screen ? screen.height : 0
+    var w = screen ? screen.width : 0
+    var reach = cardCross + edgeGap + Style.space(24)
+    var onEdge = edge === "top" ? y <= reach
+      : edge === "left" ? x <= reach
+      : edge === "right" ? x >= w - reach
+      : y >= h - reach
+    endExternalDrag()
+    if (onEdge) setPinned(desktopId, true)
+  }
+
   WindowStack {
     id: windowStack
     dock: root
@@ -834,8 +912,9 @@ Item {
   // items[], drags, or unpins; each has its own menu.
   readonly property bool showAppGrid: flag("showAppGrid", false)
   readonly property bool showTrash: flag("showTrash", false)
-  readonly property string appGridCommand: config.appGridCommand
-    ? String(config.appGridCommand) : "omarchy-shell shell toggle isaac.app-grid {}"
+  // Empty: the button opens the dock's own app grid (AppGrid.qml). Set it
+  // to run any other launcher instead.
+  readonly property string appGridCommand: config.appGridCommand ? String(config.appGridCommand) : ""
   readonly property int leadFixed: showAppGrid ? 1 : 0
 
   // Icon name -> file, resolved the way the shell's AppLibrary does it
@@ -1429,6 +1508,8 @@ Item {
     }
 
     function stackClose(): string { windowStack.close(); return "ok" }
+    // The app grid, for the Omarchy menu's Apps item and a keybinding.
+    function apps(): string { appGrid.toggle(); return "ok" }
 
     function settingsClose(): string {
       if (settingsLoader.item) settingsLoader.item.close()
@@ -1658,6 +1739,11 @@ Item {
 
   function activate(item, entry) {
     if (!Util.isPlainObject(item)) return
+    if (item.__fixed === "apps" && !item.exec) {
+      if (root.flag("hideOnLaunch", true)) root.close()
+      appGrid.toggle()
+      return
+    }
 
     // An item pointed at one of its app's Desktop Actions (`"action"`) is a
     // shortcut to that action: a click always runs it, running windows or
