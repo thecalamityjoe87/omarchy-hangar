@@ -6,6 +6,11 @@
 > fork of [Robin Fuller's omarchy-dock](https://github.com/Robindfuller/omarchy-dock)
 > with glass style, intellihide, a built-in app grid and trash, minimize support
 > and quieter window previews.
+>
+> Since 2.5.0 the plugin id is `thecalamityjoe87.dock` (it was `rdf.dock`,
+> the original's id). If you installed an earlier version, re-run
+> `./install.sh` to move your settings over, and change any `rdf.dock` IPC
+> calls (`omarchy-shell rdf.dock …`, `ipc = "rdf.dock.apps"`) to the new id.
 
 A macOS-style dock for the [Omarchy](https://omarchy.org/) shell. Hover the
 bottom edge of the screen and it slides up; move away and it hides again.
@@ -45,7 +50,7 @@ The right-click menu dismisses like every other shell popup: click
 anywhere else or pick a row. Hovering another icon dismisses it too, so a
 menu opened by mistake never needs a trip off the dock.
 
-It ships as a third-party Quickshell plugin (`rdf.dock`) plus a settings
+It ships as a third-party Quickshell plugin (`thecalamityjoe87.dock`) plus a settings
 GUI (right-click → Dock Settings…, or double-click the dock background)
 and a terminal configurator, `omarchy-dock-config`.
 
@@ -67,7 +72,7 @@ saves as you go; Undo puts back an item you edited or removed.
 ## Install
 
 ```bash
-omarchy plugin add https://github.com/Robindfuller/omarchy-dock --enable
+omarchy plugin add https://github.com/thecalamityjoe87/omarchy-dock --enable
 ```
 
 That's the whole install: the repo root is the plugin. The dock appears
@@ -80,12 +85,12 @@ Two optional extras the plugin manager doesn't do:
   `pcall(require, "hypr.dock")` to `~/.config/hypr/hyprland.lua`.
 - **The configurator on your PATH** — the dock always runs its bundled
   copy, but for terminal use link it:
-  `ln -s ~/.config/omarchy/plugins/rdf.dock/bin/omarchy-dock-config ~/.local/bin/`
+  `ln -s ~/.config/omarchy/plugins/thecalamityjoe87.dock/bin/omarchy-dock-config ~/.local/bin/`
 
 ### From a checkout
 
 ```bash
-git clone https://github.com/Robindfuller/omarchy-dock ~/src/omarchy-dock
+git clone https://github.com/thecalamityjoe87/omarchy-dock ~/src/omarchy-dock
 cd ~/src/omarchy-dock
 ./install.sh
 ```
@@ -95,7 +100,7 @@ cd ~/src/omarchy-dock
 
 | Step | Destination |
 |------|-------------|
-| Links the plugin | `~/.config/omarchy/plugins/rdf.dock` → the checkout |
+| Links the plugin | `~/.config/omarchy/plugins/thecalamityjoe87.dock` → the checkout |
 | Links the configurator | `~/.local/bin/omarchy-dock-config` → `bin/` |
 | Links the Hyprland settings | `~/.config/hypr/dock.lua` → `hypr/dock.lua` |
 | Adds `pcall(require, "hypr.dock")` | `~/.config/hypr/hyprland.lua` |
@@ -160,10 +165,10 @@ Settings on the plugin entry:
 | `previewUnfocusedOnly` | Hovering an app only opens its window previews when none of its windows is in focus |
 | `unreadBadges` | Show apps' own unread counts on their icons (default on), from the Unity LauncherEntry D-Bus API that Telegram, KDE apps, Electron apps and others send. Read by [scripts/unread-badges.py](scripts/unread-badges.py) (needs python-gobject) |
 | `style`, `glassOpacity` | `"solid"` (default) or `"glass"` — the shell's glassy look, as on a glassy bar: the theme's bar background at `glassOpacity` (default 0.35) with Hyprland's blur behind it (needs [hypr/dock.lua](hypr/dock.lua)) |
-| `showAppGrid`, `appGridCommand` | An app-grid icon at the start. By default it opens the dock's own app grid: Omarchy's built-in dock grid (search, arrow keys, Enter; right-click to keep an app in the dock or uninstall it; drag an app onto the dock to pin it). Set `appGridCommand` to run another launcher instead. `omarchy-shell rdf.dock apps` toggles the grid, for a keybinding or the Omarchy menu (see below) |
+| `showAppGrid`, `appGridCommand` | An app-grid icon at the start. By default it opens the dock's own app grid: Omarchy's built-in dock grid (search, arrow keys, Enter; right-click to keep an app in the dock or uninstall it; drag an app onto the dock to pin it). Set `appGridCommand` to run another launcher instead. `omarchy-shell thecalamityjoe87.dock apps` toggles the grid, for a keybinding or the Omarchy menu (see below) |
 | `autoSize`, `iconFill` | Measure every icon's painted area and scale it so artwork from different icon sets looks the same size (default on; `iconFill` is the share of the slot the artwork fills, default 0.82). A per-item `iconScale` opts that item out |
 | `showTrash` | The Trash at the end, after a divider: click opens it, right-click to empty; the icon fills when it holds something. Drop files on it to move them to the Trash: from a stack (stack items drag like files from a file manager), the desktop, or any app that drags files. A file drag at the screen edge brings the dock up, and the lid opens over the Trash |
-| `showStacks`, `stacks` | Folder stacks, macOS-style, between the divider and the Trash (Dock settings → Stacks). `stacks` lists the folders, default `[{ "path": "~/Downloads" }]`; each may set `label`, `sort`, `display` and `view`. Click a stack to open it: **fan** (newest files rising from the icon, bottom docks only), **grid** or **list** (click a folder to open it in place), or **auto** (fan for up to 12 items on a bottom dock, otherwise grid). Right-click for sort, display and view, or to remove the stack. Folders are watched by [scripts/stack-watch.py](scripts/stack-watch.py) (needs python-gobject), so new downloads appear right away. `omarchy-shell rdf.dock folder 0` toggles the first stack |
+| `showStacks`, `stacks` | Folder stacks, macOS-style, between the divider and the Trash (Dock settings → Stacks). `stacks` lists the folders, default `[{ "path": "~/Downloads" }]`; each may set `label`, `sort`, `display` and `view`. Click a stack to open it: **fan** (newest files rising from the icon, bottom docks only), **grid** or **list** (click a folder to open it in place), or **auto** (fan for up to 12 items on a bottom dock, otherwise grid). Right-click for sort, display and view, or to remove the stack. Folders are watched by [scripts/stack-watch.py](scripts/stack-watch.py) (needs python-gobject), so new downloads appear right away. `omarchy-shell thecalamityjoe87.dock folder 0` toggles the first stack |
 | `stackSort`, `stackDisplay`, `stackView` | Defaults for every stack: sort `"added"` (default), `"modified"`, `"name"` or `"kind"`; display `"stack"` (default, newest files piled on the icon) or `"folder"`; view `"auto"` (default), `"fan"`, `"grid"` or `"list"`. A stack's own keys override them |
 
 Item keys: `exec`, `desktop`, `glyph`, `icon`, `label`, `iconScale`, `tint`,
@@ -217,13 +222,13 @@ grid, which isn't there while `omarchy.dock` is disabled. To point both at
 this one, add to `~/.config/omarchy/extensions/omarchy-menu.jsonc`:
 
 ```jsonc
-"apps": {"action":"omarchy-shell rdf.dock apps"},
+"apps": {"action":"omarchy-shell thecalamityjoe87.dock apps"},
 ```
 
 and to `~/.config/hypr/bindings.lua`:
 
 ```lua
-o.rebind("SUPER + ALT + SPACE", "Apps", { ipc = "rdf.dock.apps" })
+o.rebind("SUPER + ALT + SPACE", "Apps", { ipc = "thecalamityjoe87.dock.apps" })
 ```
 
 ### Click opens a Desktop Action
@@ -321,7 +326,7 @@ AppLibrary.qml
 Installed through the plugin manager:
 
 ```bash
-omarchy plugin remove rdf.dock
+omarchy plugin remove thecalamityjoe87.dock
 ```
 
 Installed from a checkout:

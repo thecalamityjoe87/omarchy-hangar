@@ -43,7 +43,7 @@ unlink_ours() {
   fi
 }
 
-unlink_ours "$HOME/.config/omarchy/plugins/rdf.dock"
+unlink_ours "$HOME/.config/omarchy/plugins/thecalamityjoe87.dock"
 unlink_ours "$HOME/.local/bin/omarchy-dock-config"
 unlink_ours "$HOME/.config/hypr/dock.lua"
 
@@ -56,7 +56,7 @@ fi
 
 if $PURGE_CONFIG && [[ -f $CFG ]]; then
   tmp=$(mktemp "$CFG.XXXXXX")
-  if jq '.plugins = ((.plugins // []) | map(select(.id != "rdf.dock")))' "$CFG" >"$tmp" 2>/dev/null &&
+  if jq '.plugins = ((.plugins // []) | map(select(.id != "thecalamityjoe87.dock")))' "$CFG" >"$tmp" 2>/dev/null &&
     jq -e . "$tmp" >/dev/null 2>&1; then
     cp "$CFG" "$CFG.bak.$STAMP"
     mv "$tmp" "$CFG"

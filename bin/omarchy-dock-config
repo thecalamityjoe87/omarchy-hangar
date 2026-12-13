@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Interactive configurator for the rdf.dock shell plugin.
+# Interactive configurator for the thecalamityjoe87.dock shell plugin.
 #
 # Everything it writes lands in the plugin's entry in shell.json, which the
 # Omarchy shell re-reads on save — so every change here shows up on the dock
@@ -19,7 +19,7 @@
 set -uo pipefail
 
 CFG="$HOME/.config/omarchy/shell.json"
-DOCK='(.plugins[] | select(.id=="rdf.dock"))'
+DOCK='(.plugins[] | select(.id=="thecalamityjoe87.dock"))'
 OMARCHY_PATH="${OMARCHY_PATH:-/usr/share/omarchy}"
 
 # ----------------------------------------------------------------- plumbing
@@ -187,7 +187,7 @@ list_apps() {
 # fallback for a stripped install.
 glyphs_json() {
   local candidates=(
-    "$HOME/.config/omarchy/plugins/rdf.dock/glyphs.json"
+    "$HOME/.config/omarchy/plugins/thecalamityjoe87.dock/glyphs.json"
     "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../glyphs.json"
   )
   local f
@@ -493,7 +493,7 @@ set_number() {
 # reports as concentricRadius — so offer that rather than make it a guess.
 set_corner_radius() {
   local concentric current choice
-  concentric=$(omarchy-shell rdf.dock state 2>/dev/null | jq -r '.concentricRadius // empty')
+  concentric=$(omarchy-shell thecalamityjoe87.dock state 2>/dev/null | jq -r '.concentricRadius // empty')
   current=$(dock_field '.cornerRadius // "follows Hyprland"')
 
   choice=$(gum choose \
@@ -866,10 +866,10 @@ set_click_action() {
 }
 
 preview() {
-  omarchy-shell rdf.dock show >/dev/null 2>&1
+  omarchy-shell thecalamityjoe87.dock show >/dev/null 2>&1
   notice "Showing the dock for 3 seconds..."
   sleep 3
-  omarchy-shell rdf.dock hide >/dev/null 2>&1
+  omarchy-shell thecalamityjoe87.dock hide >/dev/null 2>&1
 }
 
 # -------------------------------------------------- programmatic subcommands
@@ -1060,7 +1060,7 @@ require jq
 # fresh setup and not only on one where the dock is already configured.
 if ! jq -e "$DOCK | .id" "$CFG" >/dev/null 2>&1; then
   tmp=$(mktemp "$CFG.XXXXXX")
-  if jq '.plugins = ((.plugins // []) + [{"id":"rdf.dock","items":[]}])' "$CFG" >"$tmp" 2>/dev/null; then
+  if jq '.plugins = ((.plugins // []) + [{"id":"thecalamityjoe87.dock","items":[]}])' "$CFG" >"$tmp" 2>/dev/null; then
     cp "$CFG" "$CFG.dock-bak"
     mv "$tmp" "$CFG"
   else

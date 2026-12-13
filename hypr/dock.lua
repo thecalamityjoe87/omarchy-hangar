@@ -1,7 +1,7 @@
 -- Hyprland settings the dock needs, installed as ~/.config/hypr/dock.lua and
 -- pulled in from hyprland.lua with `pcall(require, "hypr.dock")`.
 --
--- Blur behind the dock (rdf.dock, layer namespace "omarchy-dock"), the same
+-- Blur behind the dock (thecalamityjoe87.dock, layer namespace "omarchy-dock"), the same
 -- frosted glass Omarchy puts behind a glassy bar or dock: its own glass
 -- settings (default/hypr/glass.lua) rather than a second set, so the dock's
 -- blur matches the bar's exactly and turns on blur only as Omarchy would.

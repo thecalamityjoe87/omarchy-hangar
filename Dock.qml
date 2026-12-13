@@ -22,7 +22,7 @@ import qs.Ui
 // Configuration is this plugin's own entry in ~/.config/omarchy/shell.json,
 // which the shell re-reads on save, so edits apply live:
 //
-//   { "id": "rdf.dock", "iconSize": 40, "items": [ ... ] }
+//   { "id": "thecalamityjoe87.dock", "iconSize": 40, "items": [ ... ] }
 //
 // Item forms:
 //   { "desktop": "chromium" }                     launch a desktop entry
@@ -55,7 +55,7 @@ Item {
   property var shell: null
   property var manifest: null
 
-  readonly property string pluginId: manifest && manifest.id ? String(manifest.id) : "rdf.dock"
+  readonly property string pluginId: manifest && manifest.id ? String(manifest.id) : "thecalamityjoe87.dock"
 
   // Where this plugin lives on disk. Omarchy <= 4.0.2 stamped __sourceDir
   // into the manifest; 4.0.3 hands third-party plugins a public copy with
@@ -90,7 +90,7 @@ Item {
         var parsed = JSON.parse(text())
         root.fileConfig = Util.isPlainObject(parsed) ? parsed : ({})
       } catch (e) {
-        console.warn("rdf.dock: shell.json parse failed:", e)
+        console.warn("thecalamityjoe87.dock: shell.json parse failed:", e)
       }
     }
   }
@@ -1856,9 +1856,9 @@ Item {
 
   // Lets a keybinding summon the dock without reaching for the edge, and
   // makes the reveal state inspectable when something misbehaves.
-  //   omarchy-shell rdf.dock toggle
+  //   omarchy-shell thecalamityjoe87.dock toggle
   IpcHandler {
-    target: "rdf.dock"
+    target: "thecalamityjoe87.dock"
 
     function show(): string { root.open(); return "ok" }
     function hide(): string { root.close(); return "ok" }
