@@ -1143,6 +1143,9 @@ Item {
             if (when === "flatTiles") return root.dock.tiles && root.dock.tileStyle === "flat"
             if (when === "running") return root.dock.showRunning
             if (when === "labels") return root.dock.labels
+            if (when === "autoSize") return root.dock.autoSize
+            if (when === "glass") return root.dock.glass
+            if (when === "solid") return !root.dock.glass
             return true
           }
 
@@ -1162,9 +1165,14 @@ Item {
               { key: "spacing", label: "Space between icons", type: "num", from: 0, to: 24, unit: "px", dflt: 6 },
               { key: "padding", label: "Padding", type: "num", from: 0, to: 24, unit: "px", dflt: 8 },
               { key: "glyphScale", label: "Glyph size", type: "pct", from: 30, to: 90, dflt: 0.58 },
+              { key: "autoSize", label: "Even out icon sizes", type: "bool", dflt: true },
+              { key: "iconFill", label: "Icon artwork size", type: "pct", from: 60, to: 100, dflt: 0.82, when: "autoSize" },
 
               { section: "LOOK" },
-              { key: "backgroundOpacity", label: "Background opacity", type: "pct", from: 0, to: 100, dflt: 1 },
+              { key: "style", label: "Dock style", type: "enum", dflt: "solid",
+                options: [{ value: "solid", label: "Solid" }, { value: "glass", label: "Glass" }] },
+              { key: "glassOpacity", label: "Glass opacity", type: "pct", from: 30, to: 100, dflt: 0.35, when: "glass" },
+              { key: "backgroundOpacity", label: "Background opacity", type: "pct", from: 0, to: 100, dflt: 1, when: "solid" },
               { key: "iconOpacity", label: "Icon opacity", type: "pct", from: 20, to: 100, dflt: 1 },
               { key: "border", label: "Border around the dock", type: "bool", dflt: true },
               { key: "cornerRadius", label: "Corner rounding", type: "num", from: 0, to: 32, unit: "px", dflt: null },
@@ -1179,20 +1187,29 @@ Item {
               { key: "magnify", label: "Grow icons on hover", type: "bool", dflt: true },
               { key: "labels", label: "Names on hover", type: "bool", dflt: true },
 
+              { section: "FIXED ITEMS" },
+              { key: "showAppGrid", label: "App grid at the start", type: "bool", dflt: false },
+              { key: "showTrash", label: "Trash at the end", type: "bool", dflt: false },
+
               { section: "RUNNING APPS" },
               { key: "showRunning", label: "Show unpinned running apps", type: "bool", dflt: true },
               { key: "runningIndicator", label: "Running marker", type: "enum", dflt: "dot",
                 options: [{ value: "dot", label: "Dot" }, { value: "line", label: "Line" }, { value: "none", label: "None" }] },
+              { key: "indicatorAtEdge", label: "Running marker on the dock's edge", type: "bool", dflt: false },
               { key: "tintIcons", label: "Pinned icons in theme colour", type: "bool", dflt: false },
               { key: "tintRunning", label: "Running icons in theme colour", type: "bool", dflt: true, when: "running" },
               { key: "stackDelay", label: "Window preview delay", type: "num", from: 0, to: 1500, step: 25, unit: "ms", dflt: 300 },
               { key: "hoverActivate", label: "Focus a window by hovering its preview", type: "bool", dflt: false },
+              { key: "stackIdleClose", label: "Close previews when not hovered after", type: "num", from: 0, to: 10000, step: 250, unit: "ms", dflt: 0 },
+              { key: "clickToMinimize", label: "Click a focused app to minimize it", type: "bool", dflt: false },
+              { key: "previewUnfocusedOnly", label: "Skip window previews for the focused app", type: "bool", dflt: false },
 
               { section: "SHOW AND HIDE" },
               { key: "revealDelay", label: "Delay before showing", type: "num", from: 0, to: 600, step: 10, unit: "ms", dflt: 90 },
               { key: "hideDelay", label: "Delay before hiding", type: "num", from: 0, to: 1500, step: 25, unit: "ms", dflt: 350 },
               { key: "hideOnLaunch", label: "Hide after opening something", type: "bool", dflt: true },
               { key: "showWhenEmpty", label: "Stay up on empty workspaces", type: "bool", dflt: false },
+              { key: "intellihide", label: "Intellihide (hide only when a window overlaps)", type: "bool", dflt: false },
               { key: "hotspotHeight", label: "Trigger strip thickness", type: "num", from: 1, to: 12, unit: "px", dflt: 2 },
               { key: "hotspotFullWidth", label: "Trigger along the whole edge", type: "bool", dflt: false }
             ]

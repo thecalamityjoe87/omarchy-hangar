@@ -49,6 +49,7 @@ PopupWindow {
   }
 
   function openFor(cell) {
+    idleTimer.restart()
     var next = dock.windowsFor(cell.modelData) || []
     if (next.length < 1) {
       close()
@@ -134,6 +135,16 @@ PopupWindow {
   implicitWidth: Math.round(shotW + pad * 4 + Border.left(stackBorder) + Border.right(stackBorder))
   implicitHeight: Math.round(wins.length * (rowH + pad * 2) + Math.max(0, wins.length - 1) * Style.spacing.sm
                              + pad * 2 + Border.top(stackBorder) + Border.bottom(stackBorder))
+
+  // `stackIdleClose` (ms, 0 = off): the stack also folds once the pointer
+  // has been off the stack itself that long, even while it is still on the
+  // dock. Restarted whenever the stack opens or hops to another icon.
+  Timer {
+    id: idleTimer
+    interval: Math.max(1, stack.dock.stackIdleClose)
+    running: stack.open && stack.dock.stackIdleClose > 0 && !stackHover.hovered
+    onTriggered: stack.close()
+  }
 
   // Hover-out dismissal: once the pointer has left both the stack and the
   // dock, fold after a beat.
@@ -265,7 +276,7 @@ PopupWindow {
             id: rowHover
             onHoveredChanged: {
               if (hovered && stack.dock.hoverActivate && winRow.modelData)
-                winRow.modelData.activate()
+                stack.dock.focusWindow(winRow.modelData)
             }
           }
 
@@ -274,7 +285,7 @@ PopupWindow {
               if (closeHover.hovered) return
               var w = winRow.modelData
               stack.close()
-              if (w) w.activate()
+              if (w) stack.dock.focusWindow(w)
               if (stack.dock.flag("hideOnLaunch", true)) stack.dock.close()
             }
           }

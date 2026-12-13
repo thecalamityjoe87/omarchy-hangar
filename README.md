@@ -132,6 +132,7 @@ Settings on the plugin entry:
 | `items` | The pinned section; `{"spacer": true}` draws a divider |
 | `showRunning` | The running-apps section (default true; false = the v1 dock) |
 | `runningIndicator` | `"dot"` (default), `"line"`, or `"none"` |
+| `indicatorAtEdge` | Put the running marker on the dock card's screen-side edge instead of just under the icon |
 | `tintIcons`, `tintRunning` | Colorize pinned / running app icons to the theme (defaults false / true) |
 | `hoverActivate` | Row-hover in the window stack focuses that window (default false) |
 | `edge` | Screen edge: `"bottom"` (default), `"top"`, `"left"`, or `"right"` — left/right give a vertical dock |
@@ -144,9 +145,17 @@ Settings on the plugin entry:
 | `fullWidth` | Stretch the card along the whole edge, edge gap on all sides (icons stay centred) |
 | `revealDelay`, `hideDelay` | Hover-in and hover-out delays in ms |
 | `stackDelay` | Hover dwell before a running icon's window previews open, in ms (default 300) |
+| `stackIdleClose` | Close the window previews once the pointer has been off them this long, in ms, even while still on the dock (0, the default, keeps them up while on the dock) |
 | `hotspotFullWidth`, `hotspotHeight` | Size of the trigger zone on the dock's edge |
 | `hideOnLaunch` | Hide the dock after activating an item |
 | `showWhenEmpty` | Still reveal when there are no items |
+| `intellihide` | Keep the dock up unless a window overlaps it |
+| `clickToMinimize` | Clicking the icon of the app already in focus minimizes its window (Omarchy's minimize) |
+| `previewUnfocusedOnly` | Hovering an app only opens its window previews when none of its windows is in focus |
+| `style`, `glassOpacity` | `"solid"` (default) or `"glass"` — the shell's glassy look, as on a glassy bar: the theme's bar background at `glassOpacity` (default 0.35) with Hyprland's blur behind it (needs [hypr/dock.lua](hypr/dock.lua)) |
+| `showAppGrid`, `appGridCommand` | An app-grid icon at the start that opens the launcher (default command `omarchy-shell shell toggle isaac.app-grid {}`, the built-in dock's app grid hosted by the local isaac.app-grid plugin) |
+| `autoSize`, `iconFill` | Measure every icon's painted area and scale it so artwork from different icon sets looks the same size (default on; `iconFill` is the share of the slot the artwork fills, default 0.82). A per-item `iconScale` opts that item out |
+| `showTrash` | The Trash at the end, after a divider: click opens it, right-click to empty; the icon fills when it holds something |
 
 Item keys: `exec`, `desktop`, `glyph`, `icon`, `label`, `iconScale`, `tint`,
 `appId`, `action`, `spacer`, and `when` (a shell command; the item only

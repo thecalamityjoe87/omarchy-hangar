@@ -47,6 +47,8 @@ PopupWindow {
     && (item.exec !== undefined || item.desktop !== undefined || entry !== null)
 
   readonly property bool isRunningItem: Util.isPlainObject(item) && item.__running === true
+  // "apps" or "trash" for the dock's fixed items, which get menus of their own.
+  readonly property string fixedKind: Util.isPlainObject(item) && item.__fixed ? String(item.__fixed) : ""
 
   // A pinned desktop-entry item with a jump list can name one of its
   // actions as what a plain click runs (`"action"` in shell.json). Only
@@ -167,6 +169,24 @@ PopupWindow {
       return out
     }
 
+    if (fixedKind === "apps") {
+      out.push({ kind: "action", glyph: "󰀻", label: "Open Applications", act: "launch" })
+      out.push({ kind: "sep" })
+      out.push({ kind: "action", glyph: "󰅖", label: "Remove from Dock", act: "hide-fixed" })
+      out.push({ kind: "sep" })
+      out.push({ kind: "action", glyph: "󰒓", label: "Dock Settings…", act: "settings", dim: true })
+      return out
+    }
+    if (fixedKind === "trash") {
+      out.push({ kind: "action", glyph: "󰉋", label: "Open Trash", act: "launch" })
+      out.push({ kind: "action", glyph: "󰩹", label: "Empty Trash", act: "empty-trash", dim: !dock.trashFull })
+      out.push({ kind: "sep" })
+      out.push({ kind: "action", glyph: "󰅖", label: "Remove from Dock", act: "hide-fixed" })
+      out.push({ kind: "sep" })
+      out.push({ kind: "action", glyph: "󰒓", label: "Dock Settings…", act: "settings", dim: true })
+      return out
+    }
+
     // The app's own Desktop Actions first — its jump list (a browser's
     // private window, an RDP manager's saved hosts…) is the reason to
     // right-click an icon; the dock's own rows follow. The action a plain
@@ -224,7 +244,9 @@ PopupWindow {
     else if (row.act === "unpin") menu.dock.requestUnpin(theItem)
     else if (row.act === "close-wins") { for (var i = 0; i < theWins.length; i++) theWins[i].close() }
     else if (row.act === "settings") menu.dock.openSettings()
-    else if (row.kind === "window" && theWins[row.winIndex]) theWins[row.winIndex].activate()
+    else if (row.act === "empty-trash") menu.dock.emptyTrash()
+    else if (row.act === "hide-fixed") menu.dock.hideFixed(theItem.__fixed)
+    else if (row.kind === "window" && theWins[row.winIndex]) menu.dock.focusWindow(theWins[row.winIndex])
   }
 
   visible: open

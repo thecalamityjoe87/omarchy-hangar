@@ -189,6 +189,13 @@ Item {
   readonly property string runningIndicator:
     (config.runningIndicator === "line" || config.runningIndicator === "none")
       ? String(config.runningIndicator) : "dot"
+  // `indicatorAtEdge`: the running marker sits on the card's screen-side
+  // edge instead of just under the icon. The distance from a slot out to
+  // that edge is the card padding plus its border on that side.
+  readonly property bool indicatorAtEdge: flag("indicatorAtEdge", false)
+  readonly property int indicatorEdgeOffset: !indicatorAtEdge ? 0 : Math.round(pad
+    + (edge === "top" ? Border.top(dockBorder) : edge === "left" ? Border.left(dockBorder)
+      : edge === "right" ? Border.right(dockBorder) : Border.bottom(dockBorder)))
 
   // Icon tinting defaults. Pinned icons stay full-colour unless asked —
   // they're curated. Running-section icons tint by default, because an
@@ -281,7 +288,7 @@ Item {
       return
     }
     if (!stackOpen) return
-    if (cell.wins.length > 0) openStack(cell)
+    if (cell.previewable) openStack(cell)
     else closeStack()
   }
 
@@ -362,13 +369,18 @@ Item {
   // unpinned is running — a divider and the running section. The divider is
   // derived exactly like the section is; neither is ever saved.
   readonly property var displayFresh: {
-    var out = shownItems.slice()
+    var out = showAppGrid ? [appGridItem] : []
+    out = out.concat(shownItems)
     if (showRunning) {
       var ex = running.extras
       if (ex.length > 0) {
         out.push({ __divider: true })
         out = out.concat(ex)
       }
+    }
+    if (showTrash) {
+      if (out.length > 0) out.push({ __divider: true })
+      out.push(trashItem)
     }
     return out
   }
@@ -384,6 +396,7 @@ Item {
   function displayKey(it) {
     if (!Util.isPlainObject(it)) return null
     if (it.__divider === true) return "|"
+    if (it.__fixed) return "f\u0001" + it.__fixed + "\u0001" + it.icon + "\u0001" + (it.exec || "")
     if (it.__running !== true) return null
     return "r\u0001" + it.appId + "\u0001" + (it.label || "") + "\u0001" + (it.glyph || "")
       + "\u0001" + (it.__entry ? String(it.__entry.id || "") : "")
@@ -478,7 +491,8 @@ Item {
       x += w + gap
       flow++
     }
-    return result
+    // Nothing goes in front of the app grid.
+    return Math.max(result, leadFixed)
   }
 
   // Main-axis offset for every cell: cumulative flow positions, with a
@@ -505,12 +519,12 @@ Item {
     dragIndex = -1
 
     var item = displayItems[s]
-    if (!Util.isPlainObject(item)) return
+    if (!Util.isPlainObject(item) || item.__fixed) return
 
-    // Zone boundary: how many un-dragged cells are pinned items. An
-    // insertion at exactly that slot is "end of the pinned section";
-    // anything past it is the running zone.
-    var pinnedFlow = 0
+    // Zone boundary: how many un-dragged cells are pinned items (plus the
+    // app grid in front of them). An insertion at exactly that slot is
+    // "end of the pinned section"; anything past it is the running zone.
+    var pinnedFlow = leadFixed
     for (var i = 0; i < displayItems.length; i++) {
       if (i === s) continue
       if (items.indexOf(displayItems[i]) >= 0) pinnedFlow++
@@ -709,6 +723,288 @@ Item {
   // Stay up on a monitor whose active workspace holds no windows — there is
   // nothing to hide from, and it makes an empty workspace a launcher.
   readonly property bool showWhenEmpty: flag("showWhenEmpty", false)
+  // Intellihide: stay up whenever no window on the monitor's visible
+  // workspace overlaps the dock, and slide away as soon as one does.
+  readonly property bool intellihide: flag("intellihide", false)
+  readonly property bool clickToMinimize: flag("clickToMinimize", false)
+  readonly property bool previewUnfocusedOnly: flag("previewUnfocusedOnly", false)
+  readonly property int stackIdleClose: Math.max(0, num0("stackIdleClose", 0))
+  // The window in focus, by Hyprland address, tracked from Hyprland's own
+  // events. Neither a toplevel's `activated` nor Hyprland.activeToplevel
+  // will do: Hyprland reports no active window while the pointer is over
+  // the dock (so `activated` goes false), and activeToplevel can be stale
+  // or empty (null after a shell restart, a closed window after a close).
+  // The blank event from hovering the dock is ignored, so this keeps the
+  // last real window.
+  property string focusedAddress: ""
+
+  Connections {
+    target: Hyprland
+    function onRawEvent(event) {
+      var n = event ? String(event.name) : ""
+      var data = event ? String(event.data || "") : ""
+      if (n === "activewindowv2") {
+        if (/^(0x)?[0-9a-f]+$/i.test(data)) root.focusedAddress = data.indexOf("0x") === 0 ? data : "0x" + data
+      } else if (n === "closewindow") {
+        var gone = data.indexOf("0x") === 0 ? data : "0x" + data
+        if (gone === root.focusedAddress) root.focusedAddress = ""
+      }
+    }
+  }
+
+  Process {
+    id: focusProbe
+    running: true
+    command: ["hyprctl", "activewindow", "-j"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        try {
+          var a = JSON.parse(text)
+          if (a && a.address && root.focusedAddress === "") root.focusedAddress = String(a.address)
+        } catch (e) {}
+      }
+    }
+  }
+
+  // Whether a window is the one in focus. A minimized one never is.
+  function isFocused(toplevel) {
+    if (!toplevel) return false
+    var hw = hyprWindow(toplevel)
+    if (hw.workspace === "special:minimized") return false
+    return toplevel.activated || (hw.address !== "" && hw.address === root.focusedAddress)
+  }
+
+  // The Hyprland side of a Wayland toplevel: its address (0x-prefixed, or
+  // "" when it has none) and its workspace name.
+  function hyprWindow(toplevel) {
+    var hts = Hyprland.toplevels.values || []
+    for (var i = 0; i < hts.length; i++) {
+      if (hts[i].wayland !== toplevel) continue
+      var address = String(hts[i].address || "")
+      if (address && address.indexOf("0x") !== 0) address = "0x" + address
+      if (!/^0x[0-9a-f]+$/i.test(address)) address = ""
+      return { address: address, workspace: hts[i].workspace ? String(hts[i].workspace.name) : "" }
+    }
+    return { address: "", workspace: "" }
+  }
+
+  // Minimize a Wayland toplevel through omarchy-hyprland-window-minimize,
+  // which needs its Hyprland address. False if it has none to give.
+  function minimizeToplevel(toplevel) {
+    var address = hyprWindow(toplevel).address
+    if (!address) return false
+    Util.execArgv(["omarchy-hyprland-window-minimize", address])
+    return true
+  }
+
+  // Focus a window. A minimized one (on special:minimized) is moved back to
+  // the focused monitor's workspace first, as omarchy.dock does, so Hyprland
+  // never opens the minimized workspace as an overlay on the way.
+  function focusWindow(toplevel) {
+    if (!toplevel) return
+    var hw = hyprWindow(toplevel)
+    var monitor = Hyprland.focusedMonitor
+    var ws = monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : -1
+    if (hw.workspace !== "special:minimized" || !hw.address || !(ws >= 1)) {
+      toplevel.activate()
+      return
+    }
+    var w = "window = \"address:" + hw.address + "\""
+    Hyprland.dispatch("hl.dsp.window.set_prop({ prop = \"no_anim\", value = \"1\", " + w + " })")
+    Hyprland.dispatch("hl.dsp.window.move({ workspace = \"" + ws + "\", follow = false, " + w + " })")
+    Hyprland.dispatch("hl.dsp.focus({ " + w + " })")
+    Hyprland.dispatch("hl.dsp.window.alter_zorder({ mode = \"top\", " + w + " })")
+    Util.execArgv(["bash", "-c", "sleep 0.4; hyprctl dispatch \"$1\" >/dev/null", "bash",
+      "hl.dsp.window.set_prop({ prop = \"no_anim\", value = \"unset\", " + w + " })"])
+  }
+
+  // `style`: "solid" (default — the popup surface) or "glass" — the shell's
+  // own glassy look, as on a glassy bar: the theme's bar background at
+  // `glassOpacity` (default 0.35, the bar's), with Hyprland blurring what is
+  // behind it (hypr/dock.lua). The colour follows `omarchy theme set`.
+  readonly property bool glass: String(config.style || "") === "glass"
+  readonly property real glassOpacity: fraction("glassOpacity", 0.35)
+  readonly property color glassColor: {
+    var bg = Color.bar.background
+    return Qt.rgba(bg.r, bg.g, bg.b, Math.min(bg.a, root.glassOpacity))
+  }
+
+  // Fixed items, macOS-style: an app grid that opens the launcher at the
+  // start, and the Trash after a divider at the end. Neither is saved in
+  // items[], drags, or unpins; each has its own menu.
+  readonly property bool showAppGrid: flag("showAppGrid", false)
+  readonly property bool showTrash: flag("showTrash", false)
+  readonly property string appGridCommand: config.appGridCommand
+    ? String(config.appGridCommand) : "omarchy-shell shell toggle isaac.app-grid {}"
+  readonly property int leadFixed: showAppGrid ? 1 : 0
+
+  // Icon name -> file, resolved the way the shell's AppLibrary does it
+  // (scripts/icon-index.sh), current Omarchy icon set first. Third-party
+  // plugins aren't handed the AppLibrary, and Qt's themed fallback can pick
+  // a vendor PNG over the icon set's own SVG — one app drawn in a different
+  // style and size from its neighbours. The revision rides along on each
+  // URL so a theme switch, which redraws the set's files in place, isn't
+  // served from the image cache.
+  readonly property string iconSetDir: (Quickshell.env("HOME") || "") + "/.local/state/omarchy/current/icons"
+  property var iconFiles: ({})
+  property string iconSetRev: ""
+
+  Process {
+    id: iconIndexProc
+    property var found: ({})
+    property bool again: false
+    command: [root.pluginDir + "/scripts/icon-index.sh"]
+    stdout: SplitParser {
+      onRead: function(line) {
+        var tab = line.indexOf("\t")
+        if (tab > 0) iconIndexProc.found[line.slice(0, tab)] = line.slice(tab + 1)
+      }
+    }
+    onStarted: found = ({})
+    onExited: {
+      root.iconFiles = found
+      if (again) { again = false; running = true }
+    }
+  }
+
+  function rescanIcons() {
+    if (iconIndexProc.running) iconIndexProc.again = true
+    else iconIndexProc.running = true
+  }
+
+  // New apps bring new icons.
+  Connections {
+    target: DesktopEntries.applications
+    function onValuesChanged() { iconRescan.restart() }
+  }
+  Timer { id: iconRescan; interval: 1500; onTriggered: root.rescanIcons() }
+
+  FileView {
+    path: root.iconSetDir + ".revision"
+    watchChanges: true
+    preload: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: {
+      root.iconSetRev = String(text() || "").trim().split(/\s+/)[0] || ""
+      root.rescanIcons()
+    }
+    onLoadFailed: root.rescanIcons()
+  }
+
+  readonly property var appGridItem: ({
+    __fixed: "apps", exec: root.appGridCommand, icon: "view-app-grid", label: "Applications"
+  })
+
+  // Folio shows its Trash view for the XDG trash folder, not trash:///;
+  // other file managers get the URI. The folder doesn't exist until
+  // something has been trashed, so it is created first.
+  readonly property string trashOpenCmd:
+    'T="${XDG_DATA_HOME:-$HOME/.local/share}/Trash"; mkdir -p "$T/files" "$T/info"; '
+    + 'case "$(xdg-mime query default inode/directory 2>/dev/null)" in '
+    + 'folio.desktop) exec gio open "$T/files" ;; *) exec gio open trash:/// ;; esac'
+
+  property bool trashFull: false
+  readonly property var trashItem: ({
+    // Sized by the empty bin, so the lifted lid of the full one doesn't
+    // shrink the whole icon when something lands in the Trash.
+    __fixed: "trash", exec: root.trashOpenCmd, __sizeAs: "user-trash",
+    icon: root.trashFull ? "user-trash-full" : "user-trash", label: "Trash"
+  })
+
+  // ---------------------------------------------------- automatic sizing
+  //
+  // Icon sets disagree about padding: a Papercraft icon fills ~82% of its
+  // canvas, a vendor PNG often 100%, so at the same box size some apps look
+  // a size up from their neighbours. With `autoSize` (default on) every
+  // file icon is measured once — its painted bounding box against its
+  // canvas, by scripts/icon-extent.sh — and scaled so the artwork itself
+  // lands at `iconFill` of the box. An item's own `iconScale` still wins.
+  readonly property bool autoSize: flag("autoSize", true)
+  readonly property real iconFill: fraction("iconFill", 0.82)
+  property var iconExtents: ({})      // path -> fill fraction (0 = unmeasurable)
+  property var extentQueue: []
+
+  function iconPath(url) {
+    var s = String(url || "")
+    if (s.indexOf("file://") !== 0) return ""
+    s = s.slice(7)
+    var q = s.indexOf("?")
+    if (q >= 0) s = s.slice(0, q)
+    try { return decodeURIComponent(s) } catch (e) { return s }
+  }
+
+  function opticalScale(url) {
+    if (!autoSize) return 1.0
+    var fill = iconExtents[iconPath(url)]
+    if (!(fill > 0)) return 1.0
+    return Math.max(0.7, Math.min(1.3, iconFill / fill))
+  }
+
+  function measureIcon(url) {
+    var p = iconPath(url)
+    if (!autoSize || p === "" || iconExtents[p] !== undefined || extentQueue.indexOf(p) >= 0) return
+    extentQueue.push(p)
+    Qt.callLater(flushExtents)
+  }
+
+  function flushExtents() {
+    if (extentProc.running || extentQueue.length === 0) return
+    extentProc.batch = extentQueue.slice()
+    extentQueue = []
+    extentProc.command = [pluginDir + "/scripts/icon-extent.sh"].concat(extentProc.batch)
+    extentProc.running = true
+  }
+
+  Process {
+    id: extentProc
+    property var batch: []
+    property var got: ({})
+    stdout: SplitParser {
+      onRead: function(line) {
+        var tab = line.lastIndexOf("\t")
+        if (tab > 0) extentProc.got[line.slice(0, tab)] = Number(line.slice(tab + 1))
+      }
+    }
+    onStarted: got = ({})
+    onExited: {
+      var next = Object.assign({}, root.iconExtents)
+      // Anything the script skipped is marked 0, so it isn't re-queued.
+      for (var i = 0; i < batch.length; i++) next[batch[i]] = got[batch[i]] > 0 ? got[batch[i]] : 0
+      root.iconExtents = next
+      Qt.callLater(root.flushExtents)
+    }
+  }
+
+  function emptyTrash() {
+    Util.execArgv(["gio", "trash", "--empty"])
+    trashFull = false
+    trashCheck.restartSoon()
+  }
+
+  function hideFixed(kind) {
+    var key = kind === "trash" ? "showTrash" : "showAppGrid"
+    Util.execDetached(configCmd + " set " + key + " false")
+  }
+
+  // Whether the Trash holds anything, for the full/empty icon. Polled: the
+  // folder may not exist yet, and a poll is one tiny `ls` every few seconds.
+  Process {
+    id: trashProc
+    command: ["bash", "-c",
+      'test -n "$(ls -A "${XDG_DATA_HOME:-$HOME/.local/share}/Trash/files" 2>/dev/null)"']
+    onExited: function(code) { root.trashFull = code === 0 }
+  }
+
+  Timer {
+    id: trashCheck
+    running: root.showTrash
+    interval: 3000
+    repeat: true
+    triggeredOnStart: true
+    onTriggered: if (!trashProc.running) trashProc.running = true
+    function restartSoon() { if (running) restart(); else start() }
+  }
   readonly property bool hotspotFullWidth: flag("hotspotFullWidth", false)
   readonly property int hotspotHeight: Math.max(1, Style.space(num("hotspotHeight", 2)))
   readonly property int revealDelay: Math.round(num("revealDelay", 90))
@@ -717,9 +1013,10 @@ Item {
   // Turning the border off has to go through the spec rather than just
   // hiding it: the card's width and height are measured from the border
   // widths, so a hidden-but-present border would leave a gap where it was.
-  readonly property var dockBorder: flag("border", true)
-    ? Border.surfaceSpec("popups", "border", Color.popups.border, Math.max(1, Style.space(2)))
-    : Border.none()
+  // Glass gets a thin light rim instead of the theme's border: the edge of
+  // a clear pane catching the light.
+  readonly property var dockBorder: !flag("border", true) ? Border.none()
+    : Border.surfaceSpec("popups", "border", Color.popups.border, Math.max(1, Style.space(2)))
   readonly property var tipBorder: Border.surfaceSpec("tooltip", "border", Color.tooltip.border, Math.max(1, Style.space(1)))
 
   // A cell's extent along the main axis.
@@ -849,6 +1146,111 @@ Item {
       return (ws.toplevels.values || []).length === 0
     }
     return false
+  }
+
+  // ------------------------------------------------------------ intellihide
+
+  // The docked card's rectangle, in the screen's own logical coordinates,
+  // for a dock window on `scr` whose card is `cardLen` long and sits
+  // `cardOffset` into a window `winMain` long. Space reserved by other
+  // panels (the bar) on a monitor pushes the dock inward, as layer-shell
+  // does, so it is taken from Hyprland's monitor record.
+  function dockRect(scr, monitor, winMain, cardLen, cardOffset) {
+    var ipc = monitor && monitor.lastIpcObject ? monitor.lastIpcObject : null
+    var res = ipc && ipc.reserved ? ipc.reserved : [0, 0, 0, 0]
+    var rl = res[0] || 0, rt = res[1] || 0, rr = res[2] || 0, rb = res[3] || 0
+    var sw = scr.width, sh = scr.height
+    var startRes = vertical ? rt : rl
+    var endRes = vertical ? rb : rr
+    var mainLen = vertical ? sh : sw
+    var sideGap = (fullWidth || align === "center") ? 0 : edgeGap
+    var winStart = fullWidth ? startRes
+      : align === "start" ? startRes + sideGap
+      : align === "end" ? mainLen - endRes - sideGap - winMain
+      : startRes + Math.round((mainLen - startRes - endRes - winMain) / 2)
+    var m0 = winStart + cardOffset
+    var c0 = edge === "bottom" ? sh - rb - edgeGap - cardCross
+           : edge === "top"    ? rt + edgeGap
+           : edge === "left"   ? rl + edgeGap
+           :                     sw - rr - edgeGap - cardCross
+    return vertical ? { x: c0, y: m0, w: cardCross, h: cardLen }
+                    : { x: m0, y: c0, w: cardLen, h: cardCross }
+  }
+
+  // Whether any window on the monitor's visible workspace (or the special
+  // workspace open over it) overlaps `rect`. Reads each toplevel's
+  // lastIpcObject, so the binding re-evaluates as Hyprland refreshes them.
+  function windowsOverlap(scr, monitor, rect) {
+    if (!monitor) return false
+    var ws = monitor.activeWorkspace
+    var ipc = monitor.lastIpcObject || {}
+    var special = ipc.specialWorkspace && ipc.specialWorkspace.name ? String(ipc.specialWorkspace.name) : ""
+    var tops = Hyprland.toplevels.values || []
+    for (var i = 0; i < tops.length; i++) {
+      var t = tops[i]
+      if (!t.workspace) continue
+      var onActive = ws && t.workspace === ws
+      var onSpecial = special !== "" && String(t.workspace.name) === special
+      if (!onActive && !onSpecial) continue
+      var w = t.lastIpcObject
+      if (!w || !w.at || !w.size || w.hidden || w.mapped === false) continue
+      var x = w.at[0] - scr.x, y = w.at[1] - scr.y
+      if (x < rect.x + rect.w && x + w.size[0] > rect.x
+          && y < rect.y + rect.h && y + w.size[1] > rect.y) return true
+    }
+    return false
+  }
+
+  // Omarchy minimizes to the special workspace "minimized", and only
+  // omarchy.dock (disabled here) knows to move a window back out. Focusing a
+  // minimized window any other way — this dock's activate(), an app raising
+  // itself, a shell restart — opens that whole workspace as a tiled overlay.
+  // Whenever it opens, restore the focused window and close it again.
+  Connections {
+    target: Hyprland
+    function onRawEvent(event) {
+      if (!event || String(event.name) !== "activespecial") return
+      var data = String(event.data || "")
+      var comma = data.indexOf(",")
+      if (comma < 0 || data.slice(0, comma) !== "special:minimized") return
+      if (root.pluginDir === "") return
+      Util.execArgv([root.pluginDir + "/scripts/restore-minimized.sh", data.slice(comma + 1)])
+    }
+  }
+
+  // Hyprland reports no event for a window being dragged or resized, and its
+  // toplevel records don't follow geometry on their own. Refresh on the
+  // events that move windows around, and poll lightly while intellihide is
+  // on so a floating window dragged over the dock is noticed.
+  Connections {
+    target: Hyprland
+    enabled: root.intellihide
+    function onRawEvent(event) {
+      var n = event ? String(event.name) : ""
+      if (n === "openwindow" || n === "closewindow" || n === "movewindow"
+          || n === "movewindowv2" || n === "changefloatingmode" || n === "fullscreen"
+          || n === "workspace" || n === "workspacev2" || n === "activespecial"
+          || n === "focusedmon" || n === "monitoradded" || n === "monitorremoved") {
+        intellihideRefresh.restart()
+      }
+    }
+  }
+
+  Timer {
+    id: intellihideRefresh
+    interval: 30
+    onTriggered: {
+      Hyprland.refreshMonitors()
+      Hyprland.refreshToplevels()
+    }
+  }
+
+  Timer {
+    running: root.intellihide && root.active
+    interval: 400
+    repeat: true
+    triggeredOnStart: true
+    onTriggered: Hyprland.refreshToplevels()
   }
 
   // Which monitor the dock belongs to right now. Hovering an edge names it
@@ -1129,6 +1531,11 @@ Item {
         menuRect: contextMenu.anchorCell ? contextMenu.rectInWindow(contextMenu.anchorCell.QsWindow.window) : null,
         showRunning: root.showRunning,
         runningIndicator: root.runningIndicator,
+        icons: root.displayItems.map(function (it) {
+          if (!Util.isPlainObject(it) || it.spacer === true || it.__divider === true) return null
+          var src = root.itemIcon(it, it.__running === true ? (it.__entry || null) : root.desktopEntry(it))
+          return { src: src, fill: root.iconExtents[root.iconPath(src)], scale: root.opticalScale(src) }
+        }),
         running: (function() {
           var out = []
           var ex = running.extras
@@ -1168,6 +1575,17 @@ Item {
         concentricRadius: root.concentricRadius,
         backgroundOpacity: root.backgroundOpacity,
         iconOpacity: root.iconOpacity,
+        intellihide: root.intellihide,
+        intelliOverlap: (function() {
+          var out = {}
+          var screens = Quickshell.screens || []
+          for (var i = 0; i < screens.length; i++) {
+            var s = screens[i], m = Hyprland.monitorFor(s)
+            var rect = root.dockRect(s, m, root.windowMain, root.cardMain, root.cardMainOffset(root.windowMain, root.cardMain))
+            out[String(s.name || "")] = { rect: rect, overlapped: root.windowsOverlap(s, m, rect) }
+          }
+          return out
+        })(),
         emptyScreens: (function() {
           var out = []
           var screens = Quickshell.screens || []
@@ -1228,6 +1646,8 @@ Item {
     var name = Util.isPlainObject(item) && item.icon
       ? String(item.icon)
       : (entry && entry.icon ? String(entry.icon) : "")
+    var file = name.charAt(0) === "/" ? "" : root.iconFiles[name]
+    if (file) return Util.fileUrl(file) + (root.iconSetRev ? "?rev=" + encodeURIComponent(root.iconSetRev) : "")
     // AppLibrary's lookup indexes app/device icons by name and re-scans as
     // packages land, so it resolves names Qt's themed lookup misses.
     var library = root.shell ? root.shell.appLibrary : null
@@ -1256,7 +1676,10 @@ Item {
     var wins = root.windowsFor(item)
     if (wins.length > 0) {
       if (root.flag("hideOnLaunch", true)) root.close()
-      wins[0].activate()
+      // `clickToMinimize`: a click on the app already in focus minimizes it,
+      // the way Omarchy's titlebar button and Super+M do.
+      if (root.clickToMinimize && root.isFocused(wins[0]) && root.minimizeToplevel(wins[0])) return
+      root.focusWindow(wins[0])
       return
     }
 
@@ -1455,7 +1878,14 @@ Item {
       readonly property string screenName: String(modelData.name || "")
 
       // Asks about the workspace on *this* output, not the focused one.
-      readonly property bool pinnedOpen: root.showWhenEmpty && root.screenEmpty(screenName)
+      readonly property var hyprMonitor: Hyprland.monitorFor(modelData)
+      // Intellihide keeps the dock out whenever nothing overlaps where it
+      // sits when docked.
+      readonly property bool intelliOpen: root.intellihide
+        && !root.windowsOverlap(modelData, hyprMonitor,
+             root.dockRect(modelData, hyprMonitor, winMain, cardLen, cardOffset))
+      readonly property bool pinnedOpen: intelliOpen
+        || (root.showWhenEmpty && root.screenEmpty(screenName))
 
       // With several monitors the dock appears only on the one being asked
       // for; the empty-target case means we could not tell, so show it here
@@ -1567,7 +1997,8 @@ Item {
           radius: root.cardRadius
           // The popup surface, not the raw palette background: a theme that
           // tints its popups should tint the dock the same way.
-          color: Util.alpha(Color.popups.background, root.backgroundOpacity)
+          color: root.glass ? root.glassColor
+                            : Util.alpha(Color.popups.background, root.backgroundOpacity)
           borderSpec: root.dockBorder
 
           opacity: dockWindow.shown ? 1 : 0

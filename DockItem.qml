@@ -25,10 +25,19 @@ Item {
   readonly property bool isRule: isSpacer || isDivider
   // A synthesized running-section item (see RunningModel.extras).
   readonly property bool isRunning: Util.isPlainObject(modelData) && modelData.__running === true
+  // The app grid or the Trash: fixed in place, never dragged.
+  readonly property bool isFixed: Util.isPlainObject(modelData) && !!modelData.__fixed
+  // The app-grid button is drawn, not an icon file: the built-in Omarchy
+  // dock's 3x3 grid of rounded squares in the bar's text color.
+  readonly property bool isAppsButton: isFixed && modelData.__fixed === "apps"
   readonly property var entry: isRunning ? (modelData.__entry || null) : dock.desktopEntry(modelData)
   readonly property string label: dock.itemLabel(modelData, entry)
   // This item's live windows, MRU-first. Empty for launch-only items.
   readonly property var wins: isRule ? [] : dock.windowsFor(modelData)
+  // Whether hovering opens the window previews: the app has windows, and
+  // with `previewUnfocusedOnly` none of them is the one in focus.
+  readonly property bool previewable: wins.length > 0 && !(dock.previewUnfocusedOnly
+    && wins.some(function(w) { return dock.isFocused(w) }))
 
   // Whether this item's icon is colorized to the theme. Per-item `tint`
   // wins; otherwise running-section items follow tintRunning and pinned
@@ -152,8 +161,22 @@ Item {
 
     // Inside a tile the artwork sits inset; without one it uses the whole
     // slot as before.
-    readonly property int box: Math.round(
-      cell.dock.slot * (cell.dock.tiles ? cell.dock.tileInset : 1.0) * cell.iconScale)
+    // Rounded to an even size, so every icon's centre falls on a whole pixel
+    // and the running marker (also even) centres under it exactly.
+    readonly property int box: 2 * Math.round(
+      cell.dock.slot * (cell.dock.tiles ? cell.dock.tileInset : 1.0) * cell.iconScale * art.autoScale / 2)
+
+    // The file this cell draws, and the automatic size correction for it
+    // (Dock.opticalScale): measured once per file so artwork from different
+    // icon sets lands at one size. An explicit `iconScale` opts out.
+    readonly property string iconSrc: (cell.isRule || cell.glyph !== "" || cell.isAppsButton)
+      ? "" : cell.dock.itemIcon(cell.modelData, cell.entry)
+    readonly property string sizeSrc: Util.isPlainObject(cell.modelData) && cell.modelData.__sizeAs
+      ? cell.dock.itemIcon({ icon: cell.modelData.__sizeAs }, null) : iconSrc
+    readonly property real autoScale: (Util.isPlainObject(cell.modelData) && cell.modelData.iconScale !== undefined)
+      ? 1.0 : cell.dock.opticalScale(sizeSrc)
+    onSizeSrcChanged: cell.dock.measureIcon(sizeSrc)
+    Component.onCompleted: cell.dock.measureIcon(sizeSrc)
 
     Text {
       visible: cell.glyph !== ""
@@ -168,13 +191,47 @@ Item {
         : cell.glyphSize
     }
 
+    // Same proportions as omarchy.dock's apps button (DockWindow.qml).
+    Item {
+      visible: cell.isAppsButton
+      anchors.centerIn: parent
+      readonly property real size: Math.round(
+        cell.dock.slot * (cell.dock.tiles ? cell.dock.tileInset : 1.0) * cell.iconScale)
+      width: size
+      height: size
+      opacity: cell.dock.iconOpacity
+
+      Grid {
+        // Snapped to device pixels, so a scaled display can use its half steps.
+        readonly property real dpr: cell.Window.window ? cell.Window.window.devicePixelRatio : 1
+        readonly property real square: Math.round(parent.size * 0.185 * dpr) / dpr
+        property color tint: Color.bar.text
+        Behavior on tint { ColorAnimation { duration: 250; easing.type: Easing.OutCubic } }
+
+        anchors.centerIn: parent
+        columns: 3
+        spacing: Math.round(parent.size * 0.09)
+
+        Repeater {
+          model: 9
+          delegate: Rectangle {
+            width: parent.square
+            height: parent.square
+            radius: Math.max(1, Math.round(parent.square * 0.2))
+            color: parent.tint
+          }
+        }
+      }
+    }
+
     TintedIcon {
-      visible: cell.glyph === ""
+      id: iconArt
+      visible: cell.glyph === "" && !cell.isAppsButton
       anchors.centerIn: parent
       width: art.box
       height: art.box
       opacity: cell.dock.iconOpacity
-      source: (cell.isRule || cell.glyph !== "") ? "" : cell.dock.itemIcon(cell.modelData, cell.entry)
+      source: art.iconSrc
       // Oversampled so the hover scale stays crisp on raster icons.
       sourceOversample: cell.dock.slot * 2
       tinted: cell.tinted
@@ -199,7 +256,7 @@ Item {
   // the menu the pointer roams freely in every direction.
   DragHandler {
     id: dragHandler
-    enabled: !cell.isDivider && !cell.sweeping
+    enabled: !cell.isDivider && !cell.isFixed && !cell.sweeping
     target: null
     xAxis.enabled: !(cell.holdMenu && cell.dock.vertical)
     yAxis.enabled: !(cell.holdMenu && !cell.dock.vertical)
@@ -221,7 +278,7 @@ Item {
     id: stackDwell
     interval: cell.dock.stackDelay
     onTriggered: {
-      if (iconHover.hovered && cell.wins.length > 0 && !cell.dock.dragging && !cell.dock.menuOpen)
+      if (iconHover.hovered && cell.previewable && !cell.dock.dragging && !cell.dock.menuOpen)
         cell.dock.openStack(cell)
     }
   }
@@ -233,7 +290,7 @@ Item {
 
     onHoveredChanged: {
       if (hovered) cell.dock.onIconHovered(cell)
-      if (hovered && cell.wins.length > 0 && !cell.dock.popupOpen)
+      if (hovered && cell.previewable && !cell.dock.popupOpen)
         stackDwell.restart()
       else stackDwell.stop()
       if (cell.dock.dragging) return
@@ -372,18 +429,27 @@ Item {
   // edge, so lighting up never reflows the dock.
   Rectangle {
     readonly property bool line: cell.dock.runningIndicator === "line"
-    readonly property int along: line ? Math.round(cell.dock.slot * 0.38) : 5
+    // Centred on the icon as drawn, not the slot: both get rounded to whole
+    // pixels, and a box and marker of different parity land half a pixel
+    // apart, visible at fractional scales. Icon boxes are always even (see
+    // art.box), so the line is too, at one width for every item.
+    readonly property real iconMid: (cell.dock.vertical ? art.y + iconArt.y + iconArt.height / 2
+                                                        : art.x + iconArt.x + iconArt.width / 2)
+    readonly property int along: line ? 2 * Math.round(cell.dock.slot * 0.19) : 5
     readonly property int across: line ? 2 : 5
     visible: !cell.isRule && cell.dock.runningIndicator !== "none" && cell.wins.length > 0
     // Explicit geometry rather than anchors: swapping anchor sets when the
     // edge changes left one stale, and a verticalCenter+bottom pair
     // stretched the indicator over the whole tile.
+    // `inset` is the gap to the slot's screen-side edge; with
+    // indicatorAtEdge it reaches past the slot to the card's own edge.
+    readonly property int inset: cell.dock.indicatorAtEdge ? 1 - cell.dock.indicatorEdgeOffset : 2
     x: cell.dock.vertical
-      ? (cell.dock.edge === "left" ? 2 : parent.width - width - 2)
-      : Math.round((parent.width - width) / 2)
+      ? (cell.dock.edge === "left" ? inset : parent.width - width - inset)
+      : (iconArt.visible ? Math.round(iconMid - width / 2) : Math.round((parent.width - width) / 2))
     y: cell.dock.vertical
-      ? Math.round((parent.height - height) / 2)
-      : (cell.dock.edge === "top" ? 2 : parent.height - height - 2)
+      ? (iconArt.visible ? Math.round(iconMid - height / 2) : Math.round((parent.height - height) / 2))
+      : (cell.dock.edge === "top" ? inset : parent.height - height - inset)
     width:  cell.dock.vertical ? across : along
     height: cell.dock.vertical ? along : across
     radius: line ? 1 : 2.5
