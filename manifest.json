@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "rdf.dock",
   "name": "Dock",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "author": "thecalamityjoe87",
   "description": "macOS-style dock for the Omarchy shell: pinned launchers plus running apps, auto-hiding at the bottom edge. Based on Robin Fuller's omarchy-dock.",
   "kinds": [

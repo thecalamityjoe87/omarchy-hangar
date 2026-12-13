@@ -795,16 +795,56 @@ Item {
         boundsBehavior: Flickable.StopAtBounds
         onVisibleChanged: contentY = 0
 
-        // A thin scroll hint; the form is taller than the card on the Dock tab.
-        Rectangle {
+        // The scrollbar; the form is taller than the card on the Dock tab.
+        // A thin thumb that thickens under the pointer: drag it, or click
+        // the track to jump there. Parented to the Flickable itself (not its
+        // content) so it stays put, and it keeps its press — without
+        // preventStealing the Flickable takes a vertical drag as a flick.
+        Item {
+          id: formBar
           parent: form
           visible: form.contentHeight > form.height
+          z: 10
           x: form.width - width
-          y: form.visibleArea.yPosition * form.height
-          width: 3
-          height: Math.max(20, form.visibleArea.heightRatio * form.height)
-          radius: 1.5
-          color: Util.alpha(Color.popups.text, 0.3)
+          width: Style.space(12)
+          height: form.height
+          readonly property real range: Math.max(1, form.contentHeight - form.height)
+          readonly property real thumbH: Math.max(Style.space(28), form.visibleArea.heightRatio * height)
+          readonly property bool hot: barHover.hovered || barMouse.pressed
+
+          Rectangle {
+            id: thumb
+            x: parent.width - width - 1
+            y: (parent.height - formBar.thumbH) * Math.max(0, Math.min(1, form.contentY / formBar.range))
+            width: formBar.hot ? 7 : 3
+            height: formBar.thumbH
+            radius: width / 2
+            color: Util.alpha(Color.popups.text, formBar.hot ? 0.55 : 0.3)
+            Behavior on width { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+            Behavior on color { ColorAnimation { duration: 120 } }
+          }
+
+          HoverHandler { id: barHover }
+
+          MouseArea {
+            id: barMouse
+            anchors.fill: parent
+            preventStealing: true
+            // Where on the thumb it was taken: dragging keeps that point
+            // under the pointer; a click on the track centres the thumb there.
+            property real grab: 0
+            function moveTo(py) {
+              var track = formBar.height - formBar.thumbH
+              var t = track > 0 ? (py - grab) / track : 0
+              form.contentY = Math.max(0, Math.min(1, t)) * formBar.range
+            }
+            onPressed: function(mouse) {
+              grab = (mouse.y >= thumb.y && mouse.y <= thumb.y + thumb.height)
+                ? mouse.y - thumb.y : formBar.thumbH / 2
+              moveTo(mouse.y)
+            }
+            onPositionChanged: function(mouse) { if (pressed) moveTo(mouse.y) }
+          }
         }
 
         // ------------------------------------------------ per-item editor
