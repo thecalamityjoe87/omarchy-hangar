@@ -267,7 +267,7 @@ PopupWindow {
             width: stack.shotW
             text: String(winRow.modelData.title || winRow.modelData.appId || "window")
             color: winRow.hot ? Color.accent : Color.popups.text
-            font.family: Style.font.resolvedFamily
+            font.family: Style.font.family
             font.pixelSize: Style.font.bodySmall
             elide: Text.ElideRight
           }
@@ -317,7 +317,7 @@ PopupWindow {
               anchors.centerIn: parent
               text: "󰅖"
               color: Color.popups.background
-              font.family: Style.font.resolvedFamily
+              font.family: Style.font.family
               font.pixelSize: Math.round(parent.width * 0.62)
             }
 

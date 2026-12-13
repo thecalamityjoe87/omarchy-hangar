@@ -2163,7 +2163,7 @@ Item {
           anchors.centerIn: parent
           text: root.hoveredLabel
           color: Color.tooltip.text
-          font.family: Style.font.resolvedFamily
+          font.family: Style.font.family
           font.pixelSize: Style.font.bodySmall
         }
       }

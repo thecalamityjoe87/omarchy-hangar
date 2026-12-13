@@ -721,7 +721,7 @@ Item {
                 anchors.centerIn: parent
                 text: listRow.glyph
                 color: listRow.sel ? Color.accent : Color.popups.text
-                font.family: Style.font.resolvedFamily
+                font.family: Style.font.family
                 font.pixelSize: Style.font.title
               }
               Image {
@@ -1010,7 +1010,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.buf.glyph !== undefined ? String(root.buf.glyph) : ""
                 color: Color.popups.text
-                font.family: Style.font.resolvedFamily
+                font.family: Style.font.family
                 font.pixelSize: Style.font.displayLarge
               }
               SButton { anchors.verticalCenter: parent.verticalCenter; text: "Choose…"; onClicked: root.openGlyphPicker() }
@@ -1541,7 +1541,7 @@ Item {
               anchors.centerIn: parent
               text: String(cell.modelData.glyph || "")
               color: cell.hot || cell.current ? Color.accent : Color.popups.text
-              font.family: Style.font.resolvedFamily
+              font.family: Style.font.family
               font.pixelSize: Style.font.title
             }
             HoverHandler {
