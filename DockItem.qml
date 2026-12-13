@@ -155,8 +155,9 @@ Item {
                    : cell.dock.edge === "left"  ? Item.Left
                    : cell.dock.edge === "right" ? Item.Right
                    : Item.Bottom
-    // The whole cell scales with the dock's magnification (`scale` above).
-    scale: 1.0
+    // The whole cell scales with the dock's magnification (`scale` above);
+    // this is just the bump for being a drop target under a file drag.
+    scale: cell.dock.dndTarget === cell.index ? 1.12 : 1.0
     Behavior on scale {
       NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
     }

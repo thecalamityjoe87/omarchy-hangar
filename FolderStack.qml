@@ -183,7 +183,9 @@ PopupWindow {
       if (w) out.push(w)
       return out
     }
-    onCleared: pop.close()
+    // A drag out of the stack leaves the grab's windows; closing would unmap
+    // the drag's source mid-drag, so it waits for the drag to finish.
+    onCleared: if (pop.dragging) pop.closeAfterDrag = true; else pop.close()
   }
 
   anchor {
@@ -201,6 +203,54 @@ PopupWindow {
       anchor.rect.y = p.y
       anchor.rect.width = 1
       anchor.rect.height = 1
+    }
+  }
+
+
+  // Makes a file draggable out of the stack, as a real file drag (a
+  // text/uri-list) any app takes: the dock's Trash, a file manager, a
+  // browser upload. A plain click still activates. The drag image is the
+  // file's artwork, grabbed on press so it's ready when the drag starts.
+  property bool dragging: false
+  property bool closeAfterDrag: false
+
+  component FileDrag: MouseArea {
+    id: fd
+    property var file: null
+    property Item art: null
+    signal activated()
+    anchors.fill: parent
+    cursorShape: Qt.PointingHandCursor
+    drag.target: file ? proxy : null
+    drag.threshold: Math.max(4, Style.space(6))
+
+    onPressed: {
+      if (!fd.file || !fd.art) return
+      var size = Qt.size(Math.max(1, fd.art.width), Math.max(1, fd.art.height))
+      fd.art.grabToImage(function (r) { proxy.Drag.imageSource = r.url }, size)
+    }
+    onClicked: if (!drag.active) fd.activated()
+    onReleased: { proxy.x = 0; proxy.y = 0 }
+
+    Item {
+      id: proxy
+      width: 1
+      height: 1
+      Drag.dragType: Drag.Automatic
+      Drag.supportedActions: Qt.CopyAction | Qt.MoveAction
+      Drag.mimeData: fd.file ? { "text/uri-list": Util.fileUrl(fd.file.p) + "\r\n", "text/plain": String(fd.file.p) } : ({})
+      Drag.hotSpot.x: fd.art ? fd.art.width / 2 : 0
+      Drag.hotSpot.y: fd.art ? fd.art.height / 2 : 0
+      Drag.active: fd.drag.active
+      Drag.onDragStarted: pop.dragging = true
+      // Whatever became of it, the stack has done its job, as on macOS.
+      Drag.onDragFinished: function (action) {
+        proxy.x = 0
+        proxy.y = 0
+        pop.dragging = false
+        pop.closeAfterDrag = false
+        pop.close()
+      }
     }
   }
 
@@ -338,8 +388,10 @@ PopupWindow {
               else if (pop.hotIndex === fanRow.index) pop.hotIndex = -1
             }
           }
-          TapHandler {
-            onTapped: {
+          FileDrag {
+            file: fanRow.file
+            art: fanArtBox
+            onActivated: {
               if (fanRow.isOpen) pop.openFolder()
               else pop.activateFile(fanRow.file)
             }
@@ -514,7 +566,7 @@ PopupWindow {
           }
 
           HoverHandler { id: ghover; cursorShape: Qt.PointingHandCursor }
-          TapHandler { onTapped: pop.activateFile(gcell.modelData) }
+          FileDrag { file: gcell.modelData; art: gart; onActivated: pop.activateFile(gcell.modelData) }
         }
       }
 
@@ -575,7 +627,7 @@ PopupWindow {
           }
 
           HoverHandler { id: lhover; cursorShape: Qt.PointingHandCursor }
-          TapHandler { onTapped: pop.activateFile(lrow.modelData) }
+          FileDrag { file: lrow.modelData; art: lart; onActivated: pop.activateFile(lrow.modelData) }
         }
       }
 

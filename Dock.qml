@@ -1043,7 +1043,8 @@ Item {
     // Sized by the empty bin, so the lifted lid of the full one doesn't
     // shrink the whole icon when something lands in the Trash.
     __fixed: "trash", exec: root.trashOpenCmd, __sizeAs: "user-trash",
-    icon: root.trashFull ? "user-trash-full" : "user-trash", label: "Trash"
+    icon: root.dndOverTrash ? root.preferredIcon(["user-trash-open", root.trashFull ? "user-trash-full" : "user-trash"])
+        : root.trashFull ? "user-trash-full" : "user-trash", label: "Trash"
   })
 
 
@@ -1273,6 +1274,70 @@ Item {
   function folderReleased() { releasePopup() }
 
 
+
+  // ------------------------------------------------------ drag and drop
+  //
+  // Files dragged from anywhere — a folder stack, the desktop, a file
+  // manager — can be dropped on the Trash. A file drag reaching the dock's
+  // edge brings the dock up and holds it while the drag is over it; the
+  // icons magnify under the drag as they do under the pointer, and the
+  // Trash opens its lid while something is held over it. Anything that is
+  // not a file drag (or not over the Trash) is turned down, so the drag
+  // shows as refused there.
+  property int dndHotspot: 0
+  property bool dndOverDock: false
+  property int dndTarget: -1
+  readonly property bool dndActive: dndHotspot > 0 || dndOverDock
+  readonly property bool dndOverTrash: dndTarget >= 0 && Util.isPlainObject(displayItems[dndTarget])
+    && displayItems[dndTarget].__fixed === "trash"
+
+  // The cell whose (possibly magnified) extent holds `m`, along the
+  // resting row of the dock on `screenName`; -1 for none or a rule.
+  function cellAtMain(m, screenName) {
+    var z = zoomOn(screenName)
+    for (var i = 0; i < displayItems.length; i++) {
+      var it = displayItems[i]
+      var w = cellSize(it)
+      var start = z ? (zoom.pos[i] || 0) - zoom.lead : (cellPos[i] || 0)
+      var len = z ? w * (zoom.scales[i] || 1) : w
+      if (m >= start - gap / 2 && m < start + len + gap / 2)
+        return (Util.isPlainObject(it) && (it.spacer === true || it.__divider === true)) ? -1 : i
+    }
+    return -1
+  }
+
+  // What a drop on cell `i` would do: "trash", or "" for nothing.
+  function dropKind(i) {
+    var it = i >= 0 ? displayItems[i] : null
+    return Util.isPlainObject(it) && it.__fixed === "trash" ? "trash" : ""
+  }
+
+  // Local paths from dropped URLs, minus anything that must never go to
+  // the Trash in one drop: the filesystem root, the home folder, or a
+  // folder holding it.
+  function droppedPaths(urls) {
+    var out = []
+    for (var i = 0; i < (urls || []).length; i++) {
+      var u = String(urls[i])
+      if (u.indexOf("file://") !== 0) continue
+      var p = u.slice(7).replace(/^localhost/, "")
+      try { p = decodeURIComponent(p) } catch (e) { continue }
+      p = p.replace(/\/+$/, "")
+      if (p === "" || p === homeDir || (homeDir + "/").indexOf(p + "/") === 0) continue
+      out.push(p)
+    }
+    return out
+  }
+
+  function trashUrls(urls) {
+    var paths = droppedPaths(urls)
+    if (paths.length === 0) return false
+    Util.execArgv(["bash", "-c",
+      'gio trash -- "$@" || notify-send -a Dock "Couldn\'t move to Trash" "$*"', "dock"].concat(paths))
+    trashCheck.restartSoon()
+    return true
+  }
+
   // ------------------------------------------------ parabolic magnification
   //
   // macOS-style: with `magnify` on, icons near the pointer grow on a bell
@@ -1291,7 +1356,7 @@ Item {
   property real zoomPointer: 0        // main axis, resting row coordinates
   property string zoomScreen: ""
   property bool zoomHover: false
-  readonly property bool zoomWanted: magnify && magnifyAmount > 0 && zoomHover
+  readonly property bool zoomWanted: magnify && magnifyAmount > 0 && (zoomHover || dndOverDock)
     && !dragging && !externalDrag && !menuOpen && !folderOpen && !settingsOpen
   // Eases in and out as the pointer arrives and leaves; drops at once when a
   // drag starts, so the drag picks up from resting positions.
@@ -1568,7 +1633,7 @@ Item {
   property string hoveredScreen: ""
   // Main-axis centre of the hovered icon, in window coordinates.
   property real hoveredCenter: 0
-  readonly property bool wantOpen: active && (hotspotHovers > 0 || dockHovers > 0)
+  readonly property bool wantOpen: active && (hotspotHovers > 0 || dockHovers > 0 || dndActive)
 
   // True when the named output's active workspace holds no windows.
   // `toplevels` tracks live windows, so a binding on this flips the moment
@@ -2343,6 +2408,23 @@ Item {
           // which would strand the tally and hold the dock open for good.
           Component.onDestruction: if (counted) root.hotspotHovers -= 1
         }
+
+        // A file drag reaching the edge brings the dock up. Pointer hover
+        // isn't delivered during a drag, so this is its own counter; the
+        // drop itself is refused here.
+        DropArea {
+          anchors.fill: parent
+          property bool counted: false
+          function leave() { if (counted) { counted = false; root.dndHotspot -= 1 } }
+          onEntered: function(drag) {
+            if (!drag.hasUrls) { drag.accepted = false; return }
+            if (!counted) { counted = true; root.dndHotspot += 1 }
+            root.activeScreen = String(hotspotWindow.modelData.name || "")
+          }
+          onExited: leave()
+          onDropped: function(drop) { drop.accepted = false; leave() }
+          Component.onDestruction: leave()
+        }
       }
     }
   }
@@ -2488,6 +2570,46 @@ Item {
             var sp = point.scenePosition
             root.zoomPointer = (root.vertical ? sp.y : sp.x) - dockWindow.rowBase
           }
+        }
+
+        // File drags over the dock: magnify under them, find the cell
+        // they're over, and take the drop only on a target (the Trash).
+        DropArea {
+          id: dockDrop
+          anchors.fill: parent
+          z: 5
+          property bool counted: false
+          function track(drag) {
+            var m = (root.vertical ? drag.y + hitArea.y : drag.x + hitArea.x) - dockWindow.rowBase
+            root.zoomScreen = dockWindow.screenName
+            root.zoomPointer = m
+            var i = root.cellAtMain(m, dockWindow.screenName)
+            root.dndTarget = root.dropKind(i) !== "" ? i : -1
+            if (root.dndTarget >= 0) drag.accept(Qt.MoveAction)
+            else drag.accepted = false
+          }
+          function leave() {
+            root.dndTarget = -1
+            if (counted) { counted = false; root.dndOverDock = false }
+          }
+          onEntered: function(drag) {
+            if (!drag.hasUrls) { drag.accepted = false; return }
+            counted = true
+            root.dndOverDock = true
+            root.activeScreen = dockWindow.screenName
+            track(drag)
+            // Entry is always taken, or the moves that follow never come.
+            drag.accept(Qt.MoveAction)
+          }
+          onPositionChanged: function(drag) { if (counted) track(drag) }
+          onExited: leave()
+          onDropped: function(drop) {
+            var kind = root.dropKind(root.dndTarget)
+            leave()
+            if (kind === "trash" && root.trashUrls(drop.urls)) drop.accept(Qt.MoveAction)
+            else drop.accepted = false
+          }
+          Component.onDestruction: leave()
         }
 
         BorderSurface {
