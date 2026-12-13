@@ -136,7 +136,10 @@ PopupWindow {
   function measureCenter() {
     var c = anchorCell
     if (!c || !visible || !pop.contentItem) return
-    var g = c.mapToGlobal(c.width / 2, 0)
+    // The icon's resting centre: magnification eases out as the stack
+    // opens, and the fan must not chase it.
+    var w = c.QsWindow.window
+    var g = w.contentItem.mapToGlobal(dock.cellBaseCenter(c), 0)
     var p = pop.contentItem.mapFromGlobal(g.x, g.y)
     if (!isFinite(p.x)) return
     iconX = p.x

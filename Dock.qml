@@ -1272,6 +1272,80 @@ Item {
 
   function folderReleased() { releasePopup() }
 
+
+  // ------------------------------------------------ parabolic magnification
+  //
+  // macOS-style: with `magnify` on, icons near the pointer grow on a bell
+  // curve — the one under it by `magnifyAmount` (0.6 = 60% bigger), its
+  // neighbours less, out to `magnifySpread` icons either side. Grown icons
+  // push the others apart and the card widens with them; the icon under the
+  // pointer stays where it is (a start- or end-aligned dock grows away from
+  // its corner instead). Icons grow inward, away from the screen edge.
+  //
+  // Everything is computed from the resting layout and the pointer's
+  // position against it, never from the grown positions, so the zoom can't
+  // feed back into itself.
+  readonly property real magnifyAmount: fraction("magnifyAmount", 0.6)
+  readonly property real magnifySpread: Math.max(1, Math.min(8, num("magnifySpread", 3)))
+  readonly property real zoomRadius: magnifySpread * (slot + gap)
+  property real zoomPointer: 0        // main axis, resting row coordinates
+  property string zoomScreen: ""
+  property bool zoomHover: false
+  readonly property bool zoomWanted: magnify && magnifyAmount > 0 && zoomHover
+    && !dragging && !externalDrag && !menuOpen && !folderOpen && !settingsOpen
+  // Eases in and out as the pointer arrives and leaves; drops at once when a
+  // drag starts, so the drag picks up from resting positions.
+  property real zoomLevel: zoomWanted ? 1 : 0
+  Behavior on zoomLevel {
+    enabled: !root.dragging
+    NumberAnimation { duration: 170; easing.type: Easing.OutCubic }
+  }
+  // Room the window keeps for it: along the edge, the most the row can
+  // grow (the bell's area is about `spread` icons' worth); across, one
+  // icon's growth.
+  readonly property int zoomMaxExtra: magnify ? Math.ceil(magnifyAmount * (slot + gap) * (magnifySpread + 1)) : 0
+  readonly property int zoomCross: magnify ? Math.ceil(magnifyAmount * slot) : 0
+
+  // Per cell: scale, and start along the grown row; `extra` is how much
+  // longer the row is, `lead` how much of that lies before the resting
+  // start, `peak` the largest scale.
+  readonly property var zoom: {
+    var list = displayItems
+    var n = list.length
+    var scales = new Array(n), pos = new Array(n)
+    var lvl = zoomLevel, p = zoomPointer
+    var x = 0, extra = 0, left = 0, peak = 1
+    for (var i = 0; i < n; i++) {
+      var it = list[i]
+      var w = cellSize(it)
+      var sc = 1
+      if (lvl > 0 && Util.isPlainObject(it) && it.spacer !== true && it.__divider !== true) {
+        var d = Math.abs(x + w / 2 - p)
+        if (d < zoomRadius) sc = 1 + magnifyAmount * lvl * (Math.cos(Math.PI * d / zoomRadius) + 1) / 2
+      }
+      var e = w * (sc - 1)
+      scales[i] = sc
+      pos[i] = x + extra
+      if (x + w <= p) left += e
+      else if (x < p) left += e * (p - x) / w
+      extra += e
+      if (sc > peak) peak = sc
+      x += w + gap
+    }
+    var lead = align === "start" ? 0 : align === "end" ? extra : left
+    return { scales: scales, pos: pos, extra: extra, lead: lead, peak: peak }
+  }
+
+  function zoomOn(screenName) { return zoomLevel > 0 && zoomScreen === screenName }
+
+  // A cell's resting centre along the edge, in its window's coordinates:
+  // what popups anchor to, so a zoom easing out under them can't move them.
+  function cellBaseCenter(cell) {
+    var w = cell ? cell.QsWindow.window : null
+    var base = w && w.rowBase !== undefined ? w.rowBase : 0
+    return base + (cellPos[cell.index] || 0) + cellSize(cell.modelData) / 2
+  }
+
   // ---------------------------------------------------- automatic sizing
   //
   // Icon sets disagree about padding: a Papercraft icon fills ~82% of its
@@ -1428,17 +1502,19 @@ Item {
   // Window extents. Cross: edge strip + card + label band. Main: the card
   // plus slack for a label centred on an end icon to spill into (a vertical
   // dock's labels sit beside the card, so it needs none).
-  readonly property int windowCross: labelBand + cardCross + edgeGap
-  readonly property int windowMain: cardMain + (labels && !vertical ? Style.space(240) : 0)
+  readonly property int windowCross: innerBand + cardCross + edgeGap
+  readonly property int windowMain: cardMain + (labels && !vertical ? Style.space(240) : 0) + zoomMaxExtra * 2
+  // Everything inward of the card: room for magnified icons, then labels.
+  readonly property int innerBand: labelBand + zoomCross
   readonly property int windowWidth: vertical ? windowCross : windowMain
   readonly property int windowHeight: vertical ? windowMain : windowCross
 
   // Where along the cross axis, in window coordinates, the card's edge
   // strip and the card itself begin.
-  readonly property int hitCross: edgeFirst ? 0 : labelBand
-  readonly property int cardCrossPos: edgeFirst ? edgeGap : labelBand
+  readonly property int hitCross: edgeFirst ? 0 : innerBand
+  readonly property int cardCrossPos: edgeFirst ? edgeGap : innerBand
   // The inward face of the card: where popups and labels hang off.
-  readonly property int cardInnerFace: edgeFirst ? edgeGap + cardCross : labelBand
+  readonly property int cardInnerFace: edgeFirst ? edgeGap + cardCross : innerBand
 
   // Popups (menu, window stack) hang off the card's inward face, centred on
   // the icon along the edge. Gravity is the direction the popup grows in
@@ -1452,15 +1528,15 @@ Item {
                                     :                     (Edges.Left | Edges.Bottom)
 
   function popupAnchorPoint(target, window, popupW, popupH) {
-    var pos = window.contentItem.mapFromItem(target, 0, 0)
+    var center = cellBaseCenter(target)
     var gapIn = Style.spacing.sm
     var across = edgeFirst ? cardInnerFace + gapIn : cardInnerFace - gapIn
     if (vertical) {
-      var y = Math.round(pos.y + target.height / 2 - popupH / 2)
+      var y = Math.round(center - popupH / 2)
       y = Math.max(0, Math.min(y, window.height - popupH))
       return { x: across, y: y }
     }
-    var x = Math.round(pos.x + target.width / 2 - popupW / 2)
+    var x = Math.round(center - popupW / 2)
     x = Math.max(0, Math.min(x, window.width - popupW))
     return { x: x, y: across }
   }
@@ -1808,6 +1884,17 @@ Item {
     }
     function folderClose(): string { folderStack.close(); return "ok" }
 
+    // Magnify as if the pointer were `at` px along the resting row of the
+    // target screen's dock ("off" lets go) — for checking the zoom without
+    // a pointer.
+    function zoomAt(at: string): string {
+      if (at === "off") { root.zoomHover = false; return "ok" }
+      root.zoomScreen = root.targetScreen || root.activeScreen
+      root.zoomPointer = Number(at) || 0
+      root.zoomHover = true
+      return "ok"
+    }
+
     function settingsClose(): string {
       if (settingsLoader.item) settingsLoader.item.close()
       return "ok"
@@ -1901,6 +1988,12 @@ Item {
         displayRev: root.displayRev,
         menuOpen: contextMenu.open,
         folderOpen: folderStack.open,
+        zoomHover: root.zoomHover,
+        zoomLevel: root.zoomLevel,
+        zoomPointer: root.zoomPointer,
+        zoomScreen: root.zoomScreen,
+        zoomPeak: root.zoom.peak,
+        dockHovers: root.dockHovers,
         folderView: folderStack.view,
         folderVisible: folderStack.visible,
         folderFiles: folderStack.files.length,
@@ -2319,6 +2412,17 @@ Item {
       readonly property int cardW: root.vertical ? root.cardCross : cardLen
       readonly property int cardH: root.vertical ? cardLen : root.cardCross
 
+      // Magnification on this output: the card grows by zExtra along the
+      // edge, zLead of it before its resting start (a full-length card
+      // already spans the edge and stays put), and the hover area reaches
+      // inward over the grown icons by zGrow.
+      readonly property bool zoomHere: root.zoomOn(screenName)
+      readonly property real zLead: zoomHere && !root.fullWidth ? root.zoom.lead : 0
+      readonly property real zExtra: zoomHere && !root.fullWidth ? root.zoom.extra : 0
+      readonly property int zGrow: zoomHere ? Math.ceil((root.zoom.peak - 1) * root.slot) : 0
+      // Where the resting row starts along the edge, in window coordinates.
+      readonly property int rowBase: cardOffset + Math.round((cardLen - root.contentLength) / 2)
+
       implicitWidth: root.windowWidth
       implicitHeight: root.windowHeight
 
@@ -2355,16 +2459,20 @@ Item {
       // on top of the hover area and swallowed everything aimed at it.
       Item {
         id: hitArea
-        x: root.vertical ? root.hitCross : dockWindow.cardOffset
-        y: root.vertical ? dockWindow.cardOffset : root.hitCross
-        width:  root.vertical ? root.cardCross + root.edgeGap : dockWindow.cardW
-        height: root.vertical ? dockWindow.cardH : root.cardCross + root.edgeGap
+        readonly property int growBefore: root.edgeFirst ? 0 : dockWindow.zGrow
+        readonly property int mainStart: Math.floor(dockWindow.cardOffset - dockWindow.zLead)
+        x: root.vertical ? root.hitCross - growBefore : mainStart
+        y: root.vertical ? mainStart : root.hitCross - growBefore
+        width:  root.vertical ? root.cardCross + root.edgeGap + dockWindow.zGrow : Math.ceil(dockWindow.cardW + dockWindow.zExtra)
+        height: root.vertical ? Math.ceil(dockWindow.cardH + dockWindow.zExtra) : root.cardCross + root.edgeGap + dockWindow.zGrow
 
         HoverHandler {
           id: dockHover
           property bool counted: false
 
           onHoveredChanged: {
+            root.zoomHover = hovered
+            if (hovered) root.zoomScreen = dockWindow.screenName
             if (hovered === counted) return
             counted = hovered
             root.dockHovers += hovered ? 1 : -1
@@ -2372,16 +2480,24 @@ Item {
           }
 
           Component.onDestruction: if (counted) root.dockHovers -= 1
+
+          // The pointer against the resting row, from window coordinates —
+          // the row itself moves while zoomed.
+          onPointChanged: {
+            if (!hovered) return
+            var sp = point.scenePosition
+            root.zoomPointer = (root.vertical ? sp.y : sp.x) - dockWindow.rowBase
+          }
         }
 
         BorderSurface {
           id: card
           // Inside the hit area the card sits away from the edge strip:
           // after it on left/top, before it on right/bottom.
-          x: (root.vertical && root.edgeFirst) ? root.edgeGap : 0
-          y: (!root.vertical && root.edgeFirst) ? root.edgeGap : 0
-          width: dockWindow.cardW
-          height: dockWindow.cardH
+          x: root.vertical ? (root.edgeFirst ? root.edgeGap : hitArea.growBefore) : 0
+          y: !root.vertical ? (root.edgeFirst ? root.edgeGap : hitArea.growBefore) : 0
+          width: root.vertical ? root.cardCross : hitArea.width
+          height: root.vertical ? hitArea.height : root.cardCross
           radius: root.cardRadius
           // The popup surface, not the raw palette background: a theme that
           // tints its popups should tint the dock the same way.
@@ -2420,9 +2536,13 @@ Item {
 
           // Not a Row/Column: cells place themselves from root.cellPos so
           // a drag can hold a gap open while the others slide aside.
+          // At its resting place in the window whatever the card does;
+          // zoomed cells place themselves along it (DockItem.pos).
           Item {
             id: row
-            anchors.centerIn: parent
+            readonly property int along: dockWindow.rowBase - hitArea.mainStart
+            x: root.vertical ? Math.round((parent.width - root.slot) / 2) : along
+            y: root.vertical ? along : Math.round((parent.height - root.slot) / 2)
             width:  root.vertical ? root.slot : root.contentLength
             height: root.vertical ? root.contentLength : root.slot
 
@@ -2449,9 +2569,11 @@ Item {
         readonly property int along: Math.round(Math.max(Style.spacing.sm,
           Math.min((root.vertical ? dockWindow.height - height : dockWindow.width - width) - Style.spacing.sm,
                    root.hoveredCenter - (root.vertical ? height : width) / 2)))
+        // Clear of the icon however far it has grown.
+        readonly property int lift: dockWindow.zoomHere ? Math.round((root.zoom.peak - 1) * root.slot) : 0
         readonly property int across: root.edgeFirst
-          ? root.cardInnerFace + Style.spacing.sm
-          : root.labelBand - Style.spacing.sm - (root.vertical ? width : height)
+          ? root.cardInnerFace + Style.spacing.sm + lift
+          : root.innerBand - Style.spacing.sm - (root.vertical ? width : height) - lift
         x: root.vertical ? across : along
         y: root.vertical ? along : across
         // The tooltip picks up the card's rounding so the two read as one

@@ -1143,6 +1143,7 @@ Item {
             if (when === "flatTiles") return root.dock.tiles && root.dock.tileStyle === "flat"
             if (when === "running") return root.dock.showRunning
             if (when === "stacks") return root.dock.showStacks
+            if (when === "magnify") return root.dock.magnify
             if (when === "labels") return root.dock.labels
             if (when === "autoSize") return root.dock.autoSize
             if (when === "glass") return root.dock.glass
@@ -1185,7 +1186,9 @@ Item {
               { key: "tileOpacity", label: "Tile opacity", type: "pct", from: 0, to: 60, dflt: 0.16, when: "flatTiles" },
               { key: "tileRadius", label: "Tile rounding", type: "pct", from: 0, to: 50, dflt: null, when: "tiles" },
               { key: "tileInset", label: "Icon size inside tiles", type: "pct", from: 50, to: 100, dflt: 0.76, when: "tiles" },
-              { key: "magnify", label: "Grow icons on hover", type: "bool", dflt: true },
+              { key: "magnify", label: "Magnify icons under the pointer", type: "bool", dflt: true },
+              { key: "magnifyAmount", label: "Magnification", type: "pct", from: 10, to: 100, dflt: 0.6, when: "magnify" },
+              { key: "magnifySpread", label: "Magnification spread", type: "num", from: 1, to: 6, step: 1, unit: "icons", dflt: 3, when: "magnify" },
               { key: "labels", label: "Names on hover", type: "bool", dflt: true },
 
               { section: "FIXED ITEMS" },

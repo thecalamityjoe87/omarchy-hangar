@@ -92,17 +92,34 @@ Item {
   // Placed by the dock's flow layout along the main axis; while dragged,
   // glued to the pointer instead, riding above the others.
   readonly property bool dragged: dock.dragging && dock.dragIndex === cell.index
-  readonly property real pos: dragged ? dock.dragPointer - dock.dragGrabD : (dock.cellPos[cell.index] || 0)
+  // Magnified (Dock.zoom): grown about its screen-side edge, so it rises
+  // out of the dock, and placed along the grown row — offset by half its
+  // growth, since scaling about the edge's midpoint grows both ways.
+  readonly property bool zoomed: dock.zoomOn(screenName)
+  readonly property real zoomScale: zoomed ? (dock.zoom.scales[cell.index] || 1) : 1
+  readonly property real pos: dragged ? dock.dragPointer - dock.dragGrabD
+    : zoomed ? (dock.zoom.pos[cell.index] || 0) - dock.zoom.lead + dock.cellSize(modelData) * (zoomScale - 1) / 2
+    : (dock.cellPos[cell.index] || 0)
   x: dock.vertical ? 0 : pos
   y: dock.vertical ? pos : 0
   z: dragged ? 10 : 0
+  scale: zoomScale
+  transformOrigin: dock.edge === "bottom" ? Item.Bottom : dock.edge === "top" ? Item.Top
+                 : dock.edge === "left" ? Item.Left : Item.Right
+  // The slide for drag reordering; the zoom follows the pointer directly.
   Behavior on x {
-    enabled: !cell.dragged
+    enabled: !cell.dragged && !cell.zoomed
     NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
   }
   Behavior on y {
-    enabled: !cell.dragged
+    enabled: !cell.dragged && !cell.zoomed
     NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
+  }
+  // Keep the label over the icon as the zoom moves it.
+  onPosChanged: if (iconHover.hovered && !dock.dragging) placeLabel()
+  function placeLabel() {
+    var c = cell.mapToItem(null, cell.width / 2, cell.height / 2)
+    cell.dock.hoveredCenter = cell.dock.vertical ? c.y : c.x
   }
 
   Component.onCompleted: dock.registerCell(cell)
@@ -138,7 +155,8 @@ Item {
                    : cell.dock.edge === "left"  ? Item.Left
                    : cell.dock.edge === "right" ? Item.Right
                    : Item.Bottom
-    scale: (cell.dock.magnify && iconHover.hovered && !cell.dock.dragging) ? 1.18 : 1.0
+    // The whole cell scales with the dock's magnification (`scale` above).
+    scale: 1.0
     Behavior on scale {
       NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
     }
@@ -356,8 +374,7 @@ Item {
         // Window coordinates for the label pill: map through whatever
         // containers sit between this cell and the window content item,
         // rather than hardcoding the chain of parents.
-        var c = cell.mapToItem(null, cell.width / 2, cell.height / 2)
-        cell.dock.hoveredCenter = cell.dock.vertical ? c.y : c.x
+        cell.placeLabel()
       } else if (cell.dock.hoveredLabel === cell.label) {
         cell.dock.hoveredLabel = ""
         cell.dock.hoveredScreen = ""

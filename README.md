@@ -145,7 +145,7 @@ Settings on the plugin entry:
 | `align` | Placement along that edge: `"center"` (default), `"start"`, or `"end"` (`"left"`/`"right"`/`"top"`/`"bottom"` are accepted as aliases) |
 | `iconSize` | Icon edge length in px |
 | `labels` | Show a label beside the hovered item (above a horizontal dock, inward of a vertical one) |
-| `magnify` | macOS-style hover magnification |
+| `magnify`, `magnifyAmount`, `magnifySpread` | macOS-style parabolic magnification (default on): icons near the pointer grow on a curve and push their neighbours apart. `magnifyAmount` is how much bigger the icon under the pointer gets (0.6, the default, is 60%; up to 1 = double), `magnifySpread` how many icons either side are affected (default 3) |
 | `tiles`, `tileStyle`, `tileOpacity`, `tileRadius` | Draw items as themed tiles |
 | `cornerRadius`, `edgeGap` | Shape and offset of the dock card |
 | `fullWidth` | Stretch the card along the whole edge, edge gap on all sides (icons stay centred) |
