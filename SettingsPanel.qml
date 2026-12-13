@@ -1142,6 +1142,7 @@ Item {
             if (when === "tiles") return root.dock.tiles
             if (when === "flatTiles") return root.dock.tiles && root.dock.tileStyle === "flat"
             if (when === "running") return root.dock.showRunning
+            if (when === "stacks") return root.dock.showStacks
             if (when === "labels") return root.dock.labels
             if (when === "autoSize") return root.dock.autoSize
             if (when === "glass") return root.dock.glass
@@ -1190,6 +1191,15 @@ Item {
               { section: "FIXED ITEMS" },
               { key: "showAppGrid", label: "App grid at the start", type: "bool", dflt: false },
               { key: "showTrash", label: "Trash at the end", type: "bool", dflt: false },
+
+              { section: "STACKS" },
+              { key: "showStacks", label: "Folder stacks before the Trash", type: "bool", dflt: false },
+              { key: "stackView", label: "View content as", type: "enum", dflt: "auto", when: "stacks",
+                options: [{ value: "auto", label: "Auto" }, { value: "fan", label: "Fan" }, { value: "grid", label: "Grid" }, { value: "list", label: "List" }] },
+              { key: "stackDisplay", label: "Display as", type: "enum", dflt: "stack", when: "stacks",
+                options: [{ value: "stack", label: "Stack" }, { value: "folder", label: "Folder" }] },
+              { key: "stackSort", label: "Sort by", type: "enum", dflt: "added", when: "stacks",
+                options: [{ value: "added", label: "Added" }, { value: "modified", label: "Modified" }, { value: "name", label: "Name" }, { value: "kind", label: "Kind" }] },
 
               { section: "RUNNING APPS" },
               { key: "showRunning", label: "Show unpinned running apps", type: "bool", dflt: true },

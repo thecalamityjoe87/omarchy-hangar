@@ -30,6 +30,12 @@ Item {
   // The app-grid button is drawn, not an icon file: the built-in Omarchy
   // dock's 3x3 grid of rounded squares in the bar's text color.
   readonly property bool isAppsButton: isFixed && modelData.__fixed === "apps"
+  // A folder stack. As a "stack" its icon is its newest files piled up
+  // (Dock.stackFiles, live as the folder changes); empty, or as a "folder",
+  // it is the folder icon.
+  readonly property bool isStack: isFixed && modelData.__fixed === "stack"
+  readonly property var pile: isStack && modelData.display === "stack"
+    ? dock.stackFiles(modelData.__stack).slice(0, 3) : []
   readonly property var entry: isRunning ? (modelData.__entry || null) : dock.desktopEntry(modelData)
   readonly property string label: dock.itemLabel(modelData, entry)
   // This item's live windows, MRU-first. Empty for launch-only items.
@@ -226,9 +232,57 @@ Item {
       }
     }
 
+    // The pile: up to three files, newest on top, each fanned a little
+    // from the one under it.
+    Item {
+      visible: cell.pile.length > 0
+      anchors.centerIn: parent
+      width: art.box
+      height: art.box
+      opacity: cell.dock.iconOpacity
+
+      Repeater {
+        model: cell.pile.slice().reverse()
+        delegate: Item {
+          required property var modelData
+          required property int index
+          readonly property int depth: cell.pile.length - 1 - index
+          readonly property bool picture: cell.dock.isPicture(modelData)
+          anchors.centerIn: parent
+          width: Math.round(parent.width * (picture ? 0.78 : 0.9))
+          height: width
+          rotation: depth === 0 ? 0 : (depth === 1 ? -7 : 6)
+          anchors.verticalCenterOffset: -depth * Math.round(parent.height * 0.05)
+
+          // Pictures sit on a white mat, like prints in a pile.
+          Rectangle {
+            visible: parent.picture && pileImg.status === Image.Ready
+            anchors.centerIn: parent
+            readonly property int mat: Math.max(1, Math.round(parent.width * 0.05))
+            width: pileImg.paintedWidth + mat * 2
+            height: pileImg.paintedHeight + mat * 2
+            color: "white"
+            radius: 2
+          }
+
+          Image {
+            id: pileImg
+            anchors.fill: parent
+            source: cell.dock.fileIconUrl(parent.modelData)
+            sourceSize.width: cell.dock.slot * 2
+            sourceSize.height: cell.dock.slot * 2
+            fillMode: Image.PreserveAspectFit
+            asynchronous: true
+            smooth: true
+            mipmap: true
+          }
+        }
+      }
+    }
+
     TintedIcon {
       id: iconArt
-      visible: cell.glyph === "" && !cell.isAppsButton
+      visible: cell.glyph === "" && !cell.isAppsButton && cell.pile.length === 0
       anchors.centerIn: parent
       width: art.box
       height: art.box
@@ -321,7 +375,11 @@ Item {
     // The pin badge sits inside this handler's area; a press there is the
     // badge's, not a launch. Checked by hover rather than an exclusive
     // grab — grabs are how the v1 right-click menu broke.
-    onTapped: if (!pinHover.hovered) cell.dock.activate(cell.modelData, cell.entry)
+    onTapped: {
+      if (pinHover.hovered) return
+      if (cell.isStack) cell.dock.toggleFolderStack(cell)
+      else cell.dock.activate(cell.modelData, cell.entry)
+    }
 
     // Click-and-hold is the trackpad-friendly route to the context menu
     // (macOS dock behaviour). Qt suppresses `tapped` on the release that

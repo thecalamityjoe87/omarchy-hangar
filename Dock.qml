@@ -316,7 +316,8 @@ Item {
   readonly property bool settingsOpen: settingsLoader.item ? settingsLoader.item.opened : false
   // Anything that holds the dock revealed while it's up. Settings counts:
   // its card sits above the bar precisely so live edits show on it.
-  readonly property bool popupOpen: menuOpen || stackOpen || settingsOpen
+  readonly property bool folderOpen: folderStack.open
+  readonly property bool popupOpen: menuOpen || stackOpen || settingsOpen || folderOpen
 
   function openStack(cell) {
     if (menuOpen || dragging) return
@@ -334,6 +335,7 @@ Item {
       return
     }
     windowStack.close()
+    folderStack.close()
     contextMenu.openFor(cell)
   }
 
@@ -410,6 +412,7 @@ Item {
     // under it) would keep a dangling anchor and a stale item; fold it.
     if (contextMenu.anchorCell === cell) contextMenu.close()
     if (windowStack.anchorCell === cell) windowStack.close()
+    if (folderStack.anchorCell === cell) folderStack.close()
   }
 
   function cellAt(index) {
@@ -456,9 +459,13 @@ Item {
         out = out.concat(ex)
       }
     }
-    if (showTrash) {
+    // Folder stacks and the Trash share the far end, after one divider —
+    // macOS's document side of the dock.
+    var tail = showStacks ? stackDockItems.slice() : []
+    if (showTrash) tail.push(trashItem)
+    if (tail.length > 0) {
       if (out.length > 0) out.push({ __divider: true })
-      out.push(trashItem)
+      out = out.concat(tail)
     }
     return out
   }
@@ -475,6 +482,7 @@ Item {
     if (!Util.isPlainObject(it)) return null
     if (it.__divider === true) return "|"
     if (it.__fixed) return "f\u0001" + it.__fixed + "\u0001" + it.icon + "\u0001" + (it.exec || "")
+      + "\u0001" + (it.path || "") + "\u0001" + (it.label || "") + "\u0001" + (it.display || "")
     if (it.__running !== true) return null
     return "r\u0001" + it.appId + "\u0001" + (it.label || "") + "\u0001" + (it.glyph || "")
       + "\u0001" + (it.__entry ? String(it.__entry.id || "") : "")
@@ -1038,6 +1046,232 @@ Item {
     icon: root.trashFull ? "user-trash-full" : "user-trash", label: "Trash"
   })
 
+
+  // ------------------------------------------------------------- stacks
+  //
+  // Folder stacks, macOS-style: a folder (Downloads by default) kept at
+  // the end of the dock before the Trash. `display` "stack" draws its
+  // newest files piled on the icon, "folder" the folder itself; a click
+  // opens its contents as a fan rising from the icon, a grid or a list
+  // (`view`, "auto" = fan for a short folder on a bottom dock, else grid),
+  // sorted by date added, date modified, name or kind. Folders are listed
+  // and watched by scripts/stack-watch.py (python-gobject), so the stack
+  // follows downloads as they land.
+  //
+  // `showStacks` turns them on and off; `stacks` lists the folders, each
+  // { path, label?, sort?, display?, view? }; `stackSort`, `stackDisplay`
+  // and `stackView` are the defaults a stack's own keys override.
+  readonly property bool showStacks: flag("showStacks", false)
+  readonly property string homeDir: Quickshell.env("HOME") || ""
+  readonly property var stackDefaults: [{ path: "~/Downloads" }]
+  readonly property var stackConfigs: Array.isArray(config.stacks) ? config.stacks : stackDefaults
+
+  function expandPath(p) {
+    p = String(p || "")
+    if (p === "~") return homeDir
+    if (p.indexOf("~/") === 0) return homeDir + p.slice(1)
+    return p.replace(/\/+$/, "") || "/"
+  }
+
+  function stackOpt(s, key, dflt, allowed) {
+    var v = Util.isPlainObject(s) && s[key] !== undefined ? String(s[key])
+      : config["stack" + key.charAt(0).toUpperCase() + key.slice(1)] !== undefined
+        ? String(config["stack" + key.charAt(0).toUpperCase() + key.slice(1)]) : dflt
+    return allowed.indexOf(v) >= 0 ? v : dflt
+  }
+
+  readonly property var stacks: {
+    var out = []
+    for (var i = 0; i < stackConfigs.length; i++) {
+      var s = stackConfigs[i]
+      if (typeof s === "string") s = { path: s }
+      if (!Util.isPlainObject(s) || !s.path) continue
+      var path = expandPath(s.path)
+      var base = path.split("/").pop() || path
+      out.push({
+        index: i, path: path, label: s.label ? String(s.label) : base,
+        sort: stackOpt(s, "sort", "added", ["added", "modified", "name", "kind"]),
+        display: stackOpt(s, "display", "stack", ["stack", "folder"]),
+        view: stackOpt(s, "view", "auto", ["auto", "fan", "grid", "list"])
+      })
+    }
+    return out
+  }
+
+  // XDG folders get their own folder icon where the icon set has one.
+  function folderIconName(path) {
+    var rel = path.indexOf(homeDir + "/") === 0 ? path.slice(homeDir.length + 1) : ""
+    var special = { "Downloads": "folder-download", "Documents": "folder-documents", "Pictures": "folder-pictures",
+                    "Music": "folder-music", "Videos": "folder-videos", "Desktop": "user-desktop", "": "" }
+    var name = path === homeDir ? "user-home" : (special[rel] || "")
+    return preferredIcon(name ? [name, "folder"] : ["folder"])
+  }
+
+  readonly property var stackDockItems: stacks.map(function (s) {
+    return { __fixed: "stack", __stack: s.index, path: s.path, label: s.label, display: s.display,
+             icon: root.folderIconName(s.path) }
+  })
+
+  // path -> items, as the watcher last listed them (newest added first).
+  property var stackData: ({})
+  property var stackListeners: []
+  readonly property var watchedPaths: showStacks ? stacks.map(function (s) { return s.path }) : []
+  readonly property string watchKey: watchedPaths.join("\n")
+  onWatchKeyChanged: stackWatchRestart.restart()
+
+  Timer {
+    id: stackWatchRestart
+    interval: 50
+    onTriggered: {
+      stackWatch.running = false
+      if (root.watchedPaths.length > 0) {
+        stackWatch.command = ["python3", root.pluginDir + "/scripts/stack-watch.py"].concat(root.watchedPaths)
+        stackWatch.running = true
+      }
+    }
+  }
+
+  Process {
+    id: stackWatch
+    stdinEnabled: true
+    stdout: SplitParser {
+      onRead: function(line) {
+        var msg
+        try { msg = JSON.parse(line) } catch (e) { return }
+        if (!msg || !msg.dir) return
+        if (!msg.once) {
+          var next = Object.assign({}, root.stackData)
+          next[msg.dir] = msg.items || []
+          root.stackData = next
+        }
+        for (var i = 0; i < root.stackListeners.length; i++) root.stackListeners[i](msg.dir, msg.items || [])
+      }
+    }
+  }
+
+  // A one-off listing of a subfolder; the answer goes to every listener.
+  function requestListing(path) {
+    if (stackWatch.running) stackWatch.write("list\t" + path + "\n")
+  }
+
+  function sortFiles(items, sort) {
+    var a = (items || []).slice()
+    var byName = function (x, y) { return String(x.n).localeCompare(String(y.n), undefined, { numeric: true, sensitivity: "base" }) }
+    if (sort === "name") a.sort(byName)
+    else if (sort === "modified") a.sort(function (x, y) { return y.m - x.m })
+    else if (sort === "kind") a.sort(function (x, y) {
+      if (x.d !== y.d) return x.d ? -1 : 1
+      var k = String(x.t).localeCompare(String(y.t))
+      return k !== 0 ? k : byName(x, y)
+    })
+    else a.sort(function (x, y) { return y.a - x.a })
+    return a
+  }
+
+  function stackFor(index) {
+    for (var i = 0; i < stacks.length; i++) if (stacks[i].index === index) return stacks[i]
+    return null
+  }
+
+  function stackFiles(index) {
+    var s = stackFor(index)
+    return s ? sortFiles(stackData[s.path], s.sort) : []
+  }
+
+  // First name the current icon set draws itself, else the first anything
+  // draws — so files and folders stay in the set's style where it can.
+  function preferredIcon(names) {
+    var any = ""
+    for (var i = 0; i < names.length; i++) {
+      var f = iconFiles[names[i]]
+      if (!f) continue
+      if (f.indexOf(iconSetDir + "/") === 0) return names[i]
+      if (!any) any = names[i]
+    }
+    return any || names[names.length - 1] || "application-x-generic"
+  }
+
+  // The generic Papercraft-style type icon for a file, by content type —
+  // the fallback when the set has no icon for the exact type.
+  function genericFileIcon(f) {
+    var t = String(f.t || "")
+    if (f.d) return "folder"
+    if (t.indexOf("image/") === 0) return "image-x-generic"
+    if (t.indexOf("video/") === 0) return "video-x-generic"
+    if (t.indexOf("audio/") === 0) return "audio-x-generic"
+    if (t.indexOf("text/") === 0) return "text-x-generic"
+    if (t === "application/pdf") return "application-pdf"
+    if (/zip|tar|compressed|archive|7z|rar|flatpak|package|x-xz|bzip|gzip|zstd/.test(t)) return "package-x-generic"
+    if (/iso9660|disk-image|cd-image/.test(t)) return "media-optical"
+    if (/executable|x-sharedlib|appimage|desktop/.test(t)) return "application-x-executable"
+    return "application-x-generic"
+  }
+
+  // What to draw for a file: its thumbnail, an image itself, or its
+  // type's icon.
+  function fileIconUrl(f) {
+    if (!f) return ""
+    if (f.th) return Util.fileUrl(f.th)
+    var t = String(f.t || "")
+    if (!f.d && t.indexOf("image/") === 0 && t !== "image/x-xcf") return Util.fileUrl(f.p)
+    var names = (f.i || []).concat([genericFileIcon(f)])
+    return itemIcon({ icon: preferredIcon(names) }, null)
+  }
+
+  function isPicture(f) {
+    return !!f && (!!f.th || (!f.d && String(f.t || "").indexOf("image/") === 0))
+  }
+
+  function openPath(path) {
+    if (flag("hideOnLaunch", true)) close()
+    Util.execArgv(["gio", "open", String(path)])
+  }
+
+  function toggleFolderStack(cell) {
+    if (folderStack.open && folderStack.anchorCell === cell) {
+      folderStack.close()
+      return
+    }
+    if (dragging) return
+    contextMenu.close()
+    windowStack.close()
+    folderStack.openFor(cell)
+  }
+
+  // A per-stack choice from the menu: the stack's own key if it already
+  // sets one, else the dock-wide default every stack follows.
+  function setStackOption(index, key, value) {
+    var raw = stackConfigs[index]
+    if (Util.isPlainObject(raw) && raw[key] !== undefined) {
+      var arr = stackConfigs.slice()
+      var s = Object.assign({}, raw)
+      s[key] = value
+      arr[index] = s
+      Util.execDetached(configCmd + " set stacks " + Util.shellQuote(JSON.stringify(arr)))
+      return
+    }
+    var globalKey = "stack" + key.charAt(0).toUpperCase() + key.slice(1)
+    Util.execDetached(configCmd + " set " + globalKey + " " + Util.shellQuote(JSON.stringify(value)))
+  }
+
+  // Removing the last stack switches stacks off and forgets the list, so
+  // switching them back on in settings brings Downloads back.
+  function removeStack(index) {
+    var arr = stackConfigs.slice()
+    arr.splice(index, 1)
+    if (arr.length === 0)
+      Util.execDetached(configCmd + " set showStacks false && " + configCmd + " set stacks null")
+    else
+      Util.execDetached(configCmd + " set stacks " + Util.shellQuote(JSON.stringify(arr)))
+  }
+
+  FolderStack {
+    id: folderStack
+    dock: root
+  }
+
+  function folderReleased() { releasePopup() }
+
   // ---------------------------------------------------- automatic sizing
   //
   // Icon sets disagree about padding: a Papercraft icon fills ~82% of its
@@ -1109,7 +1343,7 @@ Item {
   }
 
   function hideFixed(kind) {
-    var key = kind === "trash" ? "showTrash" : "showAppGrid"
+    var key = kind === "trash" ? "showTrash" : kind === "stack" ? "showStacks" : "showAppGrid"
     Util.execDetached(configCmd + " set " + key + " false")
   }
 
@@ -1558,6 +1792,22 @@ Item {
     // The app grid, for the Omarchy menu's Apps item and a keybinding.
     function apps(): string { appGrid.toggle(); return "ok" }
 
+    // Toggle folder stack <n> (0-based among the stacks shown).
+    function folder(n: string): string {
+      var want = parseInt(n, 10) || 0
+      for (var i = 0; i < root.displayItems.length; i++) {
+        var it = root.displayItems[i]
+        if (!it || it.__fixed !== "stack" || want-- > 0) continue
+        var cell = root.cellAt(i)
+        if (!cell) return "no cell"
+        root.open()
+        root.toggleFolderStack(cell)
+        return "ok"
+      }
+      return "no such stack"
+    }
+    function folderClose(): string { folderStack.close(); return "ok" }
+
     function settingsClose(): string {
       if (settingsLoader.item) settingsLoader.item.close()
       return "ok"
@@ -1650,11 +1900,16 @@ Item {
         display: root.displayItems.length,
         displayRev: root.displayRev,
         menuOpen: contextMenu.open,
+        folderOpen: folderStack.open,
+        folderView: folderStack.view,
+        folderVisible: folderStack.visible,
+        folderFiles: folderStack.files.length,
+        revealed: root.revealed,
         menuRows: contextMenu.rows.length,
         menuChoosing: contextMenu.choosing,
         menuCanChoose: contextMenu.canChooseClick,
         menuItemIndex: contextMenu.item ? root.items.indexOf(contextMenu.item) : -1,
-        menuLabels: contextMenu.rows.map(function (r) { return r.kind === "sep" ? "—" : (r.glyph + " " + r.label) }),
+        menuLabels: contextMenu.rows.map(function (r) { return r.kind === "sep" ? "—" : r.kind === "head" ? "# " + r.label : (r.glyph + " " + r.label) }),
         menuSweepRow: contextMenu.sweepRow,
         menuRect: contextMenu.anchorCell ? contextMenu.rectInWindow(contextMenu.anchorCell.QsWindow.window) : null,
         showRunning: root.showRunning,

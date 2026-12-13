@@ -96,7 +96,7 @@ PopupWindow {
     menu.sweepRow = -1
     if (!menu.open || i < 0 || i >= menu.rows.length) return
     var row = menu.rows[i]
-    if (row.kind !== "sep") menu.run(row)
+    if (row.kind !== "sep" && row.kind !== "head") menu.run(row)
   }
 
   // The menu's rectangle in its anchor window's coordinates, for the state
@@ -177,6 +177,28 @@ PopupWindow {
       out.push({ kind: "action", glyph: "󰒓", label: "Dock Settings…", act: "settings", dim: true })
       return out
     }
+    if (fixedKind === "stack") {
+      var st = dock.stackFor(item.__stack)
+      if (!st) return out
+      var radio = function (head, key, cur, opts) {
+        out.push({ kind: "head", label: head })
+        for (var o = 0; o < opts.length; o++)
+          out.push({ kind: "action", glyph: opts[o][0] === cur ? "󰄴" : "󰄰", label: opts[o][1],
+                     act: "stack-opt", key: key, value: opts[o][0] })
+      }
+      radio("Sort by", "sort", st.sort, [["name", "Name"], ["added", "Date Added"], ["modified", "Date Modified"], ["kind", "Kind"]])
+      radio("Display as", "display", st.display, [["folder", "Folder"], ["stack", "Stack"]])
+      var views = [["fan", "Fan"], ["grid", "Grid"], ["list", "List"], ["auto", "Automatic"]]
+      if (dock.edge !== "bottom") views.splice(0, 1)
+      radio("View content as", "view", st.view, views)
+      out.push({ kind: "sep" })
+      out.push({ kind: "action", glyph: "󰉋", label: "Open \u201c" + st.label + "\u201d", act: "launch" })
+      out.push({ kind: "sep" })
+      out.push({ kind: "action", glyph: "󰅖", label: "Remove from Dock", act: "remove-stack" })
+      out.push({ kind: "sep" })
+      out.push({ kind: "action", glyph: "󰒓", label: "Dock Settings…", act: "settings", dim: true })
+      return out
+    }
     if (fixedKind === "trash") {
       out.push({ kind: "action", glyph: "󰉋", label: "Open Trash", act: "launch" })
       out.push({ kind: "action", glyph: "󰩹", label: "Empty Trash", act: "empty-trash", dim: !dock.trashFull })
@@ -240,6 +262,9 @@ PopupWindow {
     }
     else if (row.act === "click-action") menu.dock.requestClickAction(theItem, row.actionId)
     else if (row.act === "launch" && theItem && theItem.__fixed === "apps") menu.dock.activate(theItem, theEntry)
+    else if (row.act === "launch" && theItem && theItem.__fixed === "stack") menu.dock.openPath(theItem.path)
+    else if (row.act === "stack-opt") menu.dock.setStackOption(theItem.__stack, row.key, row.value)
+    else if (row.act === "remove-stack") menu.dock.removeStack(theItem.__stack)
     else if (row.act === "launch") menu.dock.launchNewWindow(theItem, theEntry)
     else if (row.act === "pin") menu.dock.requestPin(theItem)
     else if (row.act === "unpin") menu.dock.requestUnpin(theItem)
@@ -338,15 +363,29 @@ PopupWindow {
           // `index` is a delegate-local name; column.childAt() hands back
           // the Item, and sweepAt reads this to find the row.
           readonly property int rowIndex: index
-          readonly property bool isSep: modelData.kind === "sep"
+          // Section headings ("Sort by") are inert, like separators.
+          readonly property bool isSep: modelData.kind === "sep" || modelData.kind === "head"
+          readonly property bool isHead: modelData.kind === "head"
           readonly property bool hot: (rowHover.hovered || menu.sweepRow === index) && !isSep
 
-          implicitHeight: isSep ? Style.spacing.sm * 2 + 1
+          implicitHeight: isHead ? Math.round(Style.font.bodySmall + Style.spacing.sm * 2)
+                      : isSep ? Style.spacing.sm * 2 + 1
                                 : Math.round(Style.font.bodySmall + Style.spacing.md * 2 + Style.spacing.xs * 2)
           width: menu.rowWidth
 
+          Text {
+            visible: row.isHead
+            x: Style.spacing.lg
+            anchors.bottom: parent.bottom
+            text: row.modelData.label || ""
+            color: Util.alpha(Color.popups.text, 0.55)
+            font.family: Style.font.family
+            font.pixelSize: Math.round(Style.font.bodySmall * 0.9)
+            font.bold: true
+          }
+
           Rectangle {
-            visible: row.isSep
+            visible: row.isSep && !row.isHead
             anchors.verticalCenter: parent.verticalCenter
             x: Style.spacing.md
             width: parent.width - Style.spacing.md * 2

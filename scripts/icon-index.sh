@@ -9,7 +9,7 @@
 # icon dirs in order (user first), then /usr/share/pixmaps. Within a dir:
 # SVG over PNG, Adwaita/AdwaitaLegacy/hicolor over other themes, the largest
 # PNG. Contexts: apps and devices like the shell, plus places/status so the
-# Trash resolves too.
+# Trash resolves too, and mimetypes for the files in folder stacks.
 dirs=("${HOME}/.local/state/omarchy/current/icons" "$HOME/.icons" "${XDG_DATA_HOME:-$HOME/.local/share}/icons")
 IFS=":" read -ra xdg_dirs <<< "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 for d in "${xdg_dirs[@]}"; do [[ -n $d ]] && dirs+=("$d/icons"); done
@@ -18,7 +18,7 @@ for d in "${xdg_dirs[@]}"; do [[ -n $d ]] && dirs+=("$d/icons"); done
   [[ -d ${dirs[0]} ]] && find "${dirs[0]}" -maxdepth 1 \( -name "*.svg" -o -name "*.png" \) 2>/dev/null
   echo
   for base in "${dirs[@]:1}"; do
-    [[ -d $base ]] && find "$base" \( -path "*/apps/*" -o -path "*/devices/*" -o -path "*/places/*" -o -path "*/status/*" \) \
+    [[ -d $base ]] && find "$base" \( -path "*/apps/*" -o -path "*/devices/*" -o -path "*/places/*" -o -path "*/status/*" -o -path "*/mimetypes/*" \) \
       \( -name "*.svg" -o -name "*.png" \) -not -name "*-symbolic.*" 2>/dev/null
     echo
   done
