@@ -2,6 +2,11 @@
 
 ![The dock, revealed over the current theme's wallpaper](preview.png)
 
+> Maintained by [thecalamityjoe87](https://github.com/thecalamityjoe87). This is a
+> fork of [Robin Fuller's omarchy-dock](https://github.com/Robindfuller/omarchy-dock)
+> with glass style, intellihide, a built-in app grid and trash, minimize support
+> and quieter window previews.
+
 A macOS-style dock for the [Omarchy](https://omarchy.org/) shell. Hover the
 bottom edge of the screen and it slides up; move away and it hides again.
 It can live on any edge — bottom, top, or vertical against the left or
@@ -327,6 +332,6 @@ installed another way is left alone.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Original dock by Robin Fuller; fork changes by thecalamityjoe87.
 
 `AppGrid.qml` and `AppSearch.js` are from [Omarchy](https://github.com/basecamp/omarchy), also MIT.

@@ -3,7 +3,7 @@
   "id": "rdf.dock",
   "name": "Dock",
   "version": "2.3.0",
-  "author": "Robin Fuller",
+  "author": "Robin Fuller, thecalamityjoe87",
   "description": "macOS-style dock for the Omarchy shell: pinned launchers plus running apps, auto-hiding at the bottom edge.",
   "kinds": [
     "panel"
