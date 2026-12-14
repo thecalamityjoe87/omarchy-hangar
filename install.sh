@@ -231,15 +231,28 @@ if [[ ! -f $CFG ]]; then
   elif $SHELL_UP; then
     : # the shell writes the file itself when it creates Hangar's entry
   else
-    # Known down (unknown stopped above), and a new file cannot race a
-    # writer that would have had to create it first.
+    # Known down (unknown stopped above), but a shell starting now may
+    # create the file too. Build it aside and publish it with link(2),
+    # which fails rather than replace a file that appeared meanwhile.
     mkdir -p "$(dirname -- "$CFG")"
+    NEW_CFG=$(mktemp "$CFG.XXXXXX")
     if [[ -f "$OMARCHY_PATH/config/omarchy/shell.json" ]]; then
-      cp "$OMARCHY_PATH/config/omarchy/shell.json" "$CFG"
+      cat "$OMARCHY_PATH/config/omarchy/shell.json" >"$NEW_CFG"
     else
-      echo '{"plugins":[]}' >"$CFG"
+      echo '{"plugins":[]}' >"$NEW_CFG"
     fi
-    ok "created shell.json from defaults"
+    # mktemp creates 0600; give it the mode a plain new file would get.
+    chmod "$(printf '%o' $((0666 & ~$(umask))))" "$NEW_CFG"
+    if ln -- "$NEW_CFG" "$CFG" 2>/dev/null; then
+      ok "created shell.json from defaults"
+    elif [[ -e $CFG ]]; then
+      CREATED_CFG=false
+      ok "shell.json appeared meanwhile; keeping it"
+    else
+      rm -f -- "$NEW_CFG"
+      die "could not create $CFG"
+    fi
+    rm -f -- "$NEW_CFG"
   fi
 fi
 

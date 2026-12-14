@@ -94,11 +94,19 @@ unlock() {
   fi
 }
 
-# True when any Quickshell process of this user exists, starting, busy or
-# hung included. Without pgrep nothing can be proven, so that counts too.
+# False only when the process table was read and holds no Quickshell process
+# of this user. A process that exists (starting, busy or hung included), a
+# missing pgrep, or a lookup that failed (pgrep exits 2 or more) all count as
+# true: none of them proves the shell is down.
 shell_process_exists() {
   command -v pgrep >/dev/null 2>&1 || return 0
-  pgrep -u "$UID" -x quickshell >/dev/null 2>&1 || pgrep -u "$UID" -x qs >/dev/null 2>&1
+  local name rc
+  for name in quickshell qs; do
+    pgrep -u "$UID" -x "$name" >/dev/null 2>&1
+    rc=$?
+    ((rc == 1)) || return 0
+  done
+  return 1
 }
 
 # up | down | unknown, as described above.
