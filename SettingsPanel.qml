@@ -637,7 +637,7 @@ Item {
 
         SText {
           anchors.verticalCenter: parent.verticalCenter
-          text: "󰒓  Dock settings"
+          text: "󰒓  Hangar settings"
           font.pixelSize: Style.font.title
         }
 

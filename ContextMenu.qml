@@ -174,7 +174,7 @@ PopupWindow {
       out.push({ kind: "sep" })
       out.push({ kind: "action", glyph: "󰅖", label: "Remove from Dock", act: "hide-fixed" })
       out.push({ kind: "sep" })
-      out.push({ kind: "action", glyph: "󰒓", label: "Dock Settings…", act: "settings", dim: true })
+      out.push({ kind: "action", glyph: "󰒓", label: "Hangar Settings…", act: "settings", dim: true })
       return out
     }
     if (fixedKind === "stack") {
@@ -196,7 +196,7 @@ PopupWindow {
       out.push({ kind: "sep" })
       out.push({ kind: "action", glyph: "󰅖", label: "Remove from Dock", act: "remove-stack" })
       out.push({ kind: "sep" })
-      out.push({ kind: "action", glyph: "󰒓", label: "Dock Settings…", act: "settings", dim: true })
+      out.push({ kind: "action", glyph: "󰒓", label: "Hangar Settings…", act: "settings", dim: true })
       return out
     }
     if (fixedKind === "trash") {
@@ -205,7 +205,7 @@ PopupWindow {
       out.push({ kind: "sep" })
       out.push({ kind: "action", glyph: "󰅖", label: "Remove from Dock", act: "hide-fixed" })
       out.push({ kind: "sep" })
-      out.push({ kind: "action", glyph: "󰒓", label: "Dock Settings…", act: "settings", dim: true })
+      out.push({ kind: "action", glyph: "󰒓", label: "Hangar Settings…", act: "settings", dim: true })
       return out
     }
 
@@ -241,7 +241,7 @@ PopupWindow {
     out.push({ kind: "sep" })
     if (canChooseClick)
       out.push({ kind: "action", glyph: "󰍽", label: "Click Opens…", act: "choose-click", dim: true })
-    out.push({ kind: "action", glyph: "󰒓", label: "Dock Settings…", act: "settings", dim: true })
+    out.push({ kind: "action", glyph: "󰒓", label: "Hangar Settings…", act: "settings", dim: true })
     return out
   }
 

@@ -22,7 +22,7 @@ import qs.Ui
 // Configuration is this plugin's own entry in ~/.config/omarchy/shell.json,
 // which the shell re-reads on save, so edits apply live:
 //
-//   { "id": "thecalamityjoe87.dock", "iconSize": 40, "items": [ ... ] }
+//   { "id": "thecalamityjoe87.hangar", "iconSize": 40, "items": [ ... ] }
 //
 // Item forms:
 //   { "desktop": "chromium" }                     launch a desktop entry
@@ -55,7 +55,7 @@ Item {
   property var shell: null
   property var manifest: null
 
-  readonly property string pluginId: manifest && manifest.id ? String(manifest.id) : "thecalamityjoe87.dock"
+  readonly property string pluginId: manifest && manifest.id ? String(manifest.id) : "thecalamityjoe87.hangar"
 
   // Where this plugin lives on disk. Omarchy <= 4.0.2 stamped __sourceDir
   // into the manifest; 4.0.3 hands third-party plugins a public copy with
@@ -71,8 +71,8 @@ Item {
   // `omarchy plugin add` install has no ~/.local/bin link, so it can't be
   // found via PATH — run the copy that ships next to this file instead.
   readonly property string configCmd: pluginDir !== ""
-    ? Util.shellQuote(pluginDir + "/bin/omarchy-dock-config")
-    : "omarchy-dock-config"
+    ? Util.shellQuote(pluginDir + "/bin/omarchy-hangar-config")
+    : "omarchy-hangar-config"
 
   // ~/.config/omarchy/shell.json, watched directly. Omarchy 4.0.3 stopped
   // exposing shell.shellConfig to third-party plugins (they now get a
@@ -90,7 +90,7 @@ Item {
         var parsed = JSON.parse(text())
         root.fileConfig = Util.isPlainObject(parsed) ? parsed : ({})
       } catch (e) {
-        console.warn("thecalamityjoe87.dock: shell.json parse failed:", e)
+        console.warn("thecalamityjoe87.hangar: shell.json parse failed:", e)
       }
     }
   }
@@ -954,7 +954,7 @@ Item {
   // `style`: "solid" (default — the popup surface) or "glass" — the shell's
   // own glassy look, as on a glassy bar: the theme's bar background at
   // `glassOpacity` (default 0.35, the bar's), with Hyprland blurring what is
-  // behind it (hypr/dock.lua). The color follows `omarchy theme set`.
+  // behind it (hypr/hangar.lua). The color follows `omarchy theme set`.
   readonly property bool glass: String(config.style || "") === "glass"
   readonly property real glassOpacity: fraction("glassOpacity", 0.35)
   readonly property color glassColor: {
@@ -1333,7 +1333,7 @@ Item {
     var paths = droppedPaths(urls)
     if (paths.length === 0) return false
     Util.execArgv(["bash", "-c",
-      'gio trash -- "$@" || notify-send -a Dock "Couldn\'t move to Trash" "$*"', "dock"].concat(paths))
+      'gio trash -- "$@" || notify-send -a Hangar "Couldn\'t move to Trash" "$*"', "dock"].concat(paths))
     trashCheck.restartSoon()
     return true
   }
@@ -1827,7 +1827,7 @@ Item {
   // doesn't grow — it only instantiates on first open. (It can't be a
   // second manifest entry point: the shell loads exactly one per plugin,
   // and `panel` outranks `overlay`.) The gum TUI stays available as
-  // `omarchy-dock-config` in a terminal — same plumbing, SSH-friendly.
+  // `omarchy-hangar-config` in a terminal — same plumbing, SSH-friendly.
   Loader {
     id: settingsLoader
     active: false
@@ -1856,9 +1856,9 @@ Item {
 
   // Lets a keybinding summon the dock without reaching for the edge, and
   // makes the reveal state inspectable when something misbehaves.
-  //   omarchy-shell thecalamityjoe87.dock toggle
+  //   omarchy-shell thecalamityjoe87.hangar toggle
   IpcHandler {
-    target: "thecalamityjoe87.dock"
+    target: "thecalamityjoe87.hangar"
 
     function show(): string { root.open(); return "ok" }
     function hide(): string { root.close(); return "ok" }

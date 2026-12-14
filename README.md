@@ -1,16 +1,21 @@
-# OmarchyDock
+# Hangar
 
-![The dock, revealed over the current theme's wallpaper](preview.png)
+![Hangar, revealed over the current theme's wallpaper](preview.png)
 
-> Maintained by [thecalamityjoe87](https://github.com/thecalamityjoe87). This is a
-> fork of [Robin Fuller's omarchy-dock](https://github.com/Robindfuller/omarchy-dock)
-> with glass style, intellihide, a built-in app grid and trash, minimize support
-> and quieter window previews.
+> Maintained by [thecalamityjoe87](https://github.com/thecalamityjoe87).
+> Hangar began as a fork of [Robin Fuller's omarchy-dock](https://github.com/Robindfuller/omarchy-dock),
+> and all credit for the original dock goes to him. On top of it, Hangar
+> adds a glass style, intellihide, a built-in app grid and trash, folder
+> stacks, magnification, minimize support and quieter window previews.
 >
-> Since 2.5.0 the plugin id is `thecalamityjoe87.dock` (it was `rdf.dock`,
-> the original's id). If you installed an earlier version, re-run
-> `./install.sh` to move your settings over, and change any `rdf.dock` IPC
-> calls (`omarchy-shell rdf.dock …`, `ipc = "rdf.dock.apps"`) to the new id.
+> **Renamed in 2.7.0.** The repo is now `omarchy-hangar` and the plugin id is
+> `thecalamityjoe87.hangar` (it was `thecalamityjoe87.dock`, and before 2.5.0
+> `rdf.dock`, the original's id). The configurator is now
+> `omarchy-hangar-config` and the Hyprland file `hypr/hangar.lua`. If you
+> installed an earlier version, re-run `./install.sh` to move your settings,
+> links and the `hyprland.lua` require over, and change any IPC calls
+> (`omarchy-shell thecalamityjoe87.dock …`, `ipc = "thecalamityjoe87.dock.apps"`)
+> to the new id.
 
 A macOS-style dock for the [Omarchy](https://omarchy.org/) shell. Hover the
 bottom edge of the screen and it slides up; move away and it hides again.
@@ -50,9 +55,9 @@ The right-click menu dismisses like every other shell popup: click
 anywhere else or pick a row. Hovering another icon dismisses it too, so a
 menu opened by mistake never needs a trip off the dock.
 
-It ships as a third-party Quickshell plugin (`thecalamityjoe87.dock`) plus a settings
-GUI (right-click → Dock Settings…, or double-click the dock background)
-and a terminal configurator, `omarchy-dock-config`.
+It ships as a third-party Quickshell plugin (`thecalamityjoe87.hangar`) plus a settings
+GUI (right-click → Hangar Settings…, or double-click the dock background)
+and a terminal configurator, `omarchy-hangar-config`.
 
 The settings GUI is drawn with the shell's own controls and has two tabs.
 **Items** lists everything pinned — add an app (searchable), a command or a
@@ -72,26 +77,26 @@ saves as you go; Undo puts back an item you edited or removed.
 ## Install
 
 ```bash
-omarchy plugin add https://github.com/thecalamityjoe87/omarchy-dock --enable
+omarchy plugin add https://github.com/thecalamityjoe87/omarchy-hangar --enable
 ```
 
 That's the whole install: the repo root is the plugin. The dock appears
 with an empty pinned section and your running apps; right-click any of
-them to pin, or open the settings GUI (right-click → Dock Settings…).
+them to pin, or open the settings GUI (right-click → Hangar Settings…).
 Two optional extras the plugin manager doesn't do:
 
-- **Blur behind the dock** — copy [hypr/dock.lua](hypr/dock.lua) to
-  `~/.config/hypr/dock.lua` and add
-  `pcall(require, "hypr.dock")` to `~/.config/hypr/hyprland.lua`.
+- **Blur behind the dock** — copy [hypr/hangar.lua](hypr/hangar.lua) to
+  `~/.config/hypr/hangar.lua` and add
+  `pcall(require, "hypr.hangar")` to `~/.config/hypr/hyprland.lua`.
 - **The configurator on your PATH** — the dock always runs its bundled
   copy, but for terminal use link it:
-  `ln -s ~/.config/omarchy/plugins/thecalamityjoe87.dock/bin/omarchy-dock-config ~/.local/bin/`
+  `ln -s ~/.config/omarchy/plugins/thecalamityjoe87.hangar/bin/omarchy-hangar-config ~/.local/bin/`
 
 ### From a checkout
 
 ```bash
-git clone https://github.com/thecalamityjoe87/omarchy-dock ~/src/omarchy-dock
-cd ~/src/omarchy-dock
+git clone https://github.com/thecalamityjoe87/omarchy-hangar ~/src/omarchy-hangar
+cd ~/src/omarchy-hangar
 ./install.sh
 ```
 
@@ -100,10 +105,10 @@ cd ~/src/omarchy-dock
 
 | Step | Destination |
 |------|-------------|
-| Links the plugin | `~/.config/omarchy/plugins/thecalamityjoe87.dock` → the checkout |
-| Links the configurator | `~/.local/bin/omarchy-dock-config` → `bin/` |
-| Links the Hyprland settings | `~/.config/hypr/dock.lua` → `hypr/dock.lua` |
-| Adds `pcall(require, "hypr.dock")` | `~/.config/hypr/hyprland.lua` |
+| Links the plugin | `~/.config/omarchy/plugins/thecalamityjoe87.hangar` → the checkout |
+| Links the configurator | `~/.local/bin/omarchy-hangar-config` → `bin/` |
+| Links the Hyprland settings | `~/.config/hypr/hangar.lua` → `hypr/hangar.lua` |
+| Adds `pcall(require, "hypr.hangar")` | `~/.config/hypr/hyprland.lua` |
 | Seeds a starter dock entry | `~/.config/omarchy/shell.json` |
 
 Everything except `shell.json` is a symlink back into this checkout, so this
@@ -123,7 +128,7 @@ down the whole Hyprland config with a missing-module error.
 ## Configure
 
 ```bash
-omarchy-dock-config      # or right-click the dock
+omarchy-hangar-config      # or right-click the dock
 ```
 
 The configurator writes straight into the dock's entry in `shell.json`, which
@@ -164,11 +169,11 @@ Settings on the plugin entry:
 | `clickToMinimize` | Clicking the icon of the app already in focus minimizes its window (Omarchy's minimize) |
 | `previewUnfocusedOnly` | Hovering an app only opens its window previews when none of its windows is in focus |
 | `unreadBadges` | Show apps' own unread counts on their icons (default on), from the Unity LauncherEntry D-Bus API that Telegram, KDE apps, Electron apps and others send. Read by [scripts/unread-badges.py](scripts/unread-badges.py) (needs python-gobject) |
-| `style`, `glassOpacity` | `"solid"` (default) or `"glass"` — the shell's glassy look, as on a glassy bar: the theme's bar background at `glassOpacity` (default 0.35) with Hyprland's blur behind it (needs [hypr/dock.lua](hypr/dock.lua)) |
-| `showAppGrid`, `appGridCommand` | An app-grid icon at the start. By default it opens the dock's own app grid: Omarchy's built-in dock grid (search, arrow keys, Enter; right-click to keep an app in the dock or uninstall it; drag an app onto the dock to pin it). Set `appGridCommand` to run another launcher instead. `omarchy-shell thecalamityjoe87.dock apps` toggles the grid, for a keybinding or the Omarchy menu (see below) |
+| `style`, `glassOpacity` | `"solid"` (default) or `"glass"` — the shell's glassy look, as on a glassy bar: the theme's bar background at `glassOpacity` (default 0.35) with Hyprland's blur behind it (needs [hypr/hangar.lua](hypr/hangar.lua)) |
+| `showAppGrid`, `appGridCommand` | An app-grid icon at the start. By default it opens the dock's own app grid: Omarchy's built-in dock grid (search, arrow keys, Enter; right-click to keep an app in the dock or uninstall it; drag an app onto the dock to pin it). Set `appGridCommand` to run another launcher instead. `omarchy-shell thecalamityjoe87.hangar apps` toggles the grid, for a keybinding or the Omarchy menu (see below) |
 | `autoSize`, `iconFill` | Measure every icon's painted area and scale it so artwork from different icon sets looks the same size (default on; `iconFill` is the share of the slot the artwork fills, default 0.82). A per-item `iconScale` opts that item out |
 | `showTrash` | The Trash at the end, after a divider: click opens it, right-click to empty; the icon fills when it holds something. Drop files on it to move them to the Trash: from a stack (stack items drag like files from a file manager), the desktop, or any app that drags files. A file drag at the screen edge brings the dock up, and the lid opens over the Trash |
-| `showStacks`, `stacks` | Folder stacks, macOS-style, between the divider and the Trash (Dock settings → Behavior: Contents turns them on, Folder stacks sets view, display and sort). `stacks` lists the folders, default `[{ "path": "~/Downloads" }]`; each may set `label`, `sort`, `display` and `view`. Click a stack to open it: **fan** (newest files rising from the icon, bottom docks only), **grid** or **list** (click a folder to open it in place), or **auto** (fan for up to 12 items on a bottom dock, otherwise grid). Right-click for sort, display and view, or to remove the stack. Folders are watched by [scripts/stack-watch.py](scripts/stack-watch.py) (needs python-gobject), so new downloads appear right away. `omarchy-shell thecalamityjoe87.dock folder 0` toggles the first stack |
+| `showStacks`, `stacks` | Folder stacks, macOS-style, between the divider and the Trash (Hangar settings → Behavior: Contents turns them on, Folder stacks sets view, display and sort). `stacks` lists the folders, default `[{ "path": "~/Downloads" }]`; each may set `label`, `sort`, `display` and `view`. Click a stack to open it: **fan** (newest files rising from the icon, bottom docks only), **grid** or **list** (click a folder to open it in place), or **auto** (fan for up to 12 items on a bottom dock, otherwise grid). Right-click for sort, display and view, or to remove the stack. Folders are watched by [scripts/stack-watch.py](scripts/stack-watch.py) (needs python-gobject), so new downloads appear right away. `omarchy-shell thecalamityjoe87.hangar folder 0` toggles the first stack |
 | `stackSort`, `stackDisplay`, `stackView` | Defaults for every stack: sort `"added"` (default), `"modified"`, `"name"` or `"kind"`; display `"stack"` (default, newest files piled on the icon) or `"folder"`; view `"auto"` (default), `"fan"`, `"grid"` or `"list"`. A stack's own keys override them |
 
 Item keys: `exec`, `desktop`, `glyph`, `icon`, `label`, `iconScale`, `tint`,
@@ -180,7 +185,7 @@ shows when it exits 0).
 An item can be drawn as a Nerd Font glyph instead of its app icon, in the
 theme's ink, so the dock reads like the rest of the shell rather than a row
 of full-color logos. Both pickers — **Icon → Glyph** in the settings
-GUI and `omarchy-dock-config` — offer the same catalog: every icon the
+GUI and `omarchy-hangar-config` — offer the same catalog: every icon the
 installed Nerd Font can actually draw, around 10,800 of them, from Material
 Design, Font Awesome, Devicons, Codicons, Octicons, the distro logos and the
 weather set.
@@ -222,13 +227,13 @@ grid, which isn't there while `omarchy.dock` is disabled. To point both at
 this one, add to `~/.config/omarchy/extensions/omarchy-menu.jsonc`:
 
 ```jsonc
-"apps": {"action":"omarchy-shell thecalamityjoe87.dock apps"},
+"apps": {"action":"omarchy-shell thecalamityjoe87.hangar apps"},
 ```
 
 and to `~/.config/hypr/bindings.lua`:
 
 ```lua
-o.rebind("SUPER + ALT + SPACE", "Apps", { ipc = "thecalamityjoe87.dock.apps" })
+o.rebind("SUPER + ALT + SPACE", "Apps", { ipc = "thecalamityjoe87.hangar.apps" })
 ```
 
 ### Click opens a Desktop Action
@@ -237,7 +242,7 @@ A desktop-entry item can make one of its own Desktop Actions what a plain
 click runs — an RDP launcher's "Work PC" straight from the icon, a
 browser's private window. Right-click the icon → **Click Opens…** and pick
 it (the row a click runs wears the 󰍽 glyph in the menu from then on); or
-"Click action" in `omarchy-dock-config`; or "A click opens" in the settings
+"Click action" in `omarchy-hangar-config`; or "A click opens" in the settings
 GUI; or by hand:
 
 ```json
@@ -270,16 +275,16 @@ the work profile's `Exec` and set that as the item's `appId`.
 
 ### Programmatic CLI
 
-The GUI, pin badge, and drag all persist through `omarchy-dock-config`
+The GUI, pin badge, and drag all persist through `omarchy-hangar-config`
 subcommands — one validated writer for shell.json (indices 0-based):
 
 ```
-omarchy-dock-config pin <appId> [index]
-omarchy-dock-config unpin <index>
-omarchy-dock-config move <from> <to>
-omarchy-dock-config set-item <index> <json>
-omarchy-dock-config add <json> [index]
-omarchy-dock-config set <key> <json>     # dock-level; null unsets
+omarchy-hangar-config pin <appId> [index]
+omarchy-hangar-config unpin <index>
+omarchy-hangar-config move <from> <to>
+omarchy-hangar-config set-item <index> <json>
+omarchy-hangar-config add <json> [index]
+omarchy-hangar-config set <key> <json>     # dock-level; null unsets
 ```
 
 ## Development
@@ -309,8 +314,8 @@ Edits to `shell.json` need none of this — the shell hot-reloads that on save.
 ```
 ./          the shell plugin itself (manifest.json + Dock.qml at the root,
             so the repo installs directly via `omarchy plugin add`)
-bin/        omarchy-dock-config, the interactive configurator
-hypr/       dock.lua — blur and layer rules for Hyprland
+bin/        omarchy-hangar-config, the interactive configurator
+hypr/       hangar.lua — blur and layer rules for Hyprland
 config/     shell.dock.json — the starter dock entry for shell.json
 scripts/    dev-watch.sh — reload the shell while editing; icon-index.sh and
             icon-extent.sh — the dock's icon lookup and sizing;
@@ -326,7 +331,7 @@ AppLibrary.qml
 Installed through the plugin manager:
 
 ```bash
-omarchy plugin remove thecalamityjoe87.dock
+omarchy plugin remove thecalamityjoe87.hangar
 ```
 
 Installed from a checkout:

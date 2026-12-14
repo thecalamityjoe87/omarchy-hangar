@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Interactive configurator for the thecalamityjoe87.dock shell plugin.
+# Interactive configurator for the thecalamityjoe87.hangar shell plugin.
 #
 # Everything it writes lands in the plugin's entry in shell.json, which the
 # Omarchy shell re-reads on save — so every change here shows up on the dock
@@ -19,7 +19,7 @@
 set -uo pipefail
 
 CFG="$HOME/.config/omarchy/shell.json"
-DOCK='(.plugins[] | select(.id=="thecalamityjoe87.dock"))'
+DOCK='(.plugins[] | select(.id=="thecalamityjoe87.hangar"))'
 OMARCHY_PATH="${OMARCHY_PATH:-/usr/share/omarchy}"
 
 # ----------------------------------------------------------------- plumbing
@@ -56,7 +56,7 @@ require() {
 # drop one of them. The backup goes to a file of our own — shell.json.bak
 # is where omarchy-refresh-shell leaves the user's config when it resets
 # to stock, and overwriting that on the next dock tweak would lose it.
-LOCK="${XDG_RUNTIME_DIR:-/tmp}/omarchy-dock-config.lock"
+LOCK="${XDG_RUNTIME_DIR:-/tmp}/omarchy-hangar-config.lock"
 
 apply() {
   local expr=$1 tmp
@@ -92,7 +92,7 @@ apply() {
     return 0
   fi
 
-  cp "$CFG" "$CFG.dock-bak"
+  cp "$CFG" "$CFG.hangar-bak"
   # mktemp creates 0600; keep whatever mode the real file had.
   chmod --reference="$CFG" "$tmp" 2>/dev/null
   mv "$tmp" "$CFG"
@@ -187,7 +187,7 @@ list_apps() {
 # fallback for a stripped install.
 glyphs_json() {
   local candidates=(
-    "$HOME/.config/omarchy/plugins/thecalamityjoe87.dock/glyphs.json"
+    "$HOME/.config/omarchy/plugins/thecalamityjoe87.hangar/glyphs.json"
     "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../glyphs.json"
   )
   local f
@@ -493,7 +493,7 @@ set_number() {
 # reports as concentricRadius — so offer that rather than make it a guess.
 set_corner_radius() {
   local concentric current choice
-  concentric=$(omarchy-shell thecalamityjoe87.dock state 2>/dev/null | jq -r '.concentricRadius // empty')
+  concentric=$(omarchy-shell thecalamityjoe87.hangar state 2>/dev/null | jq -r '.concentricRadius // empty')
   current=$(dock_field '.cornerRadius // "follows Hyprland"')
 
   choice=$(gum choose \
@@ -866,10 +866,10 @@ set_click_action() {
 }
 
 preview() {
-  omarchy-shell thecalamityjoe87.dock show >/dev/null 2>&1
+  omarchy-shell thecalamityjoe87.hangar show >/dev/null 2>&1
   notice "Showing the dock for 3 seconds..."
   sleep 3
-  omarchy-shell thecalamityjoe87.dock hide >/dev/null 2>&1
+  omarchy-shell thecalamityjoe87.hangar hide >/dev/null 2>&1
 }
 
 # -------------------------------------------------- programmatic subcommands
@@ -922,7 +922,7 @@ valid_index() {
 
 cmd_pin() {
   local appid=$1 pos=${2:-}
-  [[ -n $appid ]] || die "usage: omarchy-dock-config pin <appId> [index]"
+  [[ -n $appid ]] || die "usage: omarchy-hangar-config pin <appId> [index]"
   if [[ -n $pos && ! $pos =~ ^[0-9]+$ ]]; then
     die "pin: index must be a non-negative integer"
   fi
@@ -961,7 +961,7 @@ cmd_pin() {
 
 cmd_unpin() {
   local idx=$1
-  valid_index "$idx" || die "usage: omarchy-dock-config unpin <index> (0-based, have $(item_count) items)"
+  valid_index "$idx" || die "usage: omarchy-hangar-config unpin <index> (0-based, have $(item_count) items)"
   local label
   label=$(item_label "$idx")
   apply "del(.items[$idx])" || exit 1
@@ -970,8 +970,8 @@ cmd_unpin() {
 
 cmd_move() {
   local from=$1 to=$2
-  valid_index "$from" || die "usage: omarchy-dock-config move <from> <to> (0-based)"
-  [[ $to =~ ^[0-9]+$ ]] || die "usage: omarchy-dock-config move <from> <to> (0-based)"
+  valid_index "$from" || die "usage: omarchy-hangar-config move <from> <to> (0-based)"
+  [[ $to =~ ^[0-9]+$ ]] || die "usage: omarchy-hangar-config move <from> <to> (0-based)"
   local count
   count=$(item_count)
   [[ $to -lt $count ]] || to=$((count - 1))
@@ -981,7 +981,7 @@ cmd_move() {
 
 cmd_set_item() {
   local idx=$1 json=$2
-  valid_index "$idx" || die "usage: omarchy-dock-config set-item <index> <json> (0-based)"
+  valid_index "$idx" || die "usage: omarchy-hangar-config set-item <index> <json> (0-based)"
   echo "$json" | jq -e 'type == "object"' >/dev/null 2>&1 \
     || die "set-item: not a JSON object: $json"
   apply ".items[$idx] = \$item" --argjson item "$(echo "$json" | jq -c .)" || exit 1
@@ -1011,7 +1011,7 @@ cmd_add() {
 # again.
 cmd_set() {
   local key=$1 value=$2
-  [[ $key =~ ^[a-zA-Z][a-zA-Z0-9]*$ ]] || die "usage: omarchy-dock-config set <key> <json-value>"
+  [[ $key =~ ^[a-zA-Z][a-zA-Z0-9]*$ ]] || die "usage: omarchy-hangar-config set <key> <json-value>"
   [[ $key == "id" || $key == "items" ]] && die "set: '$key' is not a settable key"
   # jq -e exits nonzero on a *valid* null, so parse-check with `empty`.
   echo "$value" | jq empty >/dev/null 2>&1 || die "set: not valid JSON: $value"
@@ -1036,13 +1036,13 @@ if [[ $# -gt 0 ]]; then
     set)      shift; cmd_set "${1:-}" "${2:-}" ;;
     -h | --help)
       cat <<'EOF'
-omarchy-dock-config             interactive configurator (gum TUI)
-omarchy-dock-config pin <appId> [index]  pin a running app to the dock
-omarchy-dock-config unpin <index>        remove item (0-based)
-omarchy-dock-config move <from> <to>     reorder items (0-based)
-omarchy-dock-config set-item <i> <json>  replace an item wholesale
-omarchy-dock-config add <json> [index]   add an item
-omarchy-dock-config set <key> <json>     dock-level setting; null unsets
+omarchy-hangar-config             interactive configurator (gum TUI)
+omarchy-hangar-config pin <appId> [index]  pin a running app to the dock
+omarchy-hangar-config unpin <index>        remove item (0-based)
+omarchy-hangar-config move <from> <to>     reorder items (0-based)
+omarchy-hangar-config set-item <i> <json>  replace an item wholesale
+omarchy-hangar-config add <json> [index]   add an item
+omarchy-hangar-config set <key> <json>     dock-level setting; null unsets
 EOF
       ;;
     *) die "unknown command: $1 (see --help)" ;;
@@ -1060,8 +1060,8 @@ require jq
 # fresh setup and not only on one where the dock is already configured.
 if ! jq -e "$DOCK | .id" "$CFG" >/dev/null 2>&1; then
   tmp=$(mktemp "$CFG.XXXXXX")
-  if jq '.plugins = ((.plugins // []) + [{"id":"thecalamityjoe87.dock","items":[]}])' "$CFG" >"$tmp" 2>/dev/null; then
-    cp "$CFG" "$CFG.dock-bak"
+  if jq '.plugins = ((.plugins // []) + [{"id":"thecalamityjoe87.hangar","items":[]}])' "$CFG" >"$tmp" 2>/dev/null; then
+    cp "$CFG" "$CFG.hangar-bak"
     mv "$tmp" "$CFG"
   else
     rm -f "$tmp"
@@ -1071,7 +1071,7 @@ fi
 
 while true; do
   clear
-  gum style --border rounded --padding "0 1" --margin "0 0 1 0" "Omarchy Dock"
+  gum style --border rounded --padding "0 1" --margin "0 0 1 0" "Hangar"
   show_items
 
   choice=$(gum choose \

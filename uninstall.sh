@@ -43,20 +43,20 @@ unlink_ours() {
   fi
 }
 
-unlink_ours "$HOME/.config/omarchy/plugins/thecalamityjoe87.dock"
-unlink_ours "$HOME/.local/bin/omarchy-dock-config"
-unlink_ours "$HOME/.config/hypr/dock.lua"
+unlink_ours "$HOME/.config/omarchy/plugins/thecalamityjoe87.hangar"
+unlink_ours "$HOME/.local/bin/omarchy-hangar-config"
+unlink_ours "$HOME/.config/hypr/hangar.lua"
 
-if [[ -f $HYPRLAND_LUA ]] && grep -qF 'require("hypr.dock")' "$HYPRLAND_LUA"; then
+if [[ -f $HYPRLAND_LUA ]] && grep -qE 'require, "hypr\.(hangar|dock)"\)' "$HYPRLAND_LUA"; then
   cp "$HYPRLAND_LUA" "$HYPRLAND_LUA.bak.$STAMP"
   # Drop the require and the comment line the installer wrote above it.
-  sed -i '/^-- Blur and layer rules for the dock/d; /require("hypr\.dock")/d' "$HYPRLAND_LUA"
-  ok "removed the hypr.dock require (backup: hyprland.lua.bak.$STAMP)"
+  sed -i '/^-- Blur and layer rules for the dock/d; /require, "hypr\.\(hangar\|dock\)")/d' "$HYPRLAND_LUA"
+  ok "removed the hypr.hangar require (backup: hyprland.lua.bak.$STAMP)"
 fi
 
 if $PURGE_CONFIG && [[ -f $CFG ]]; then
   tmp=$(mktemp "$CFG.XXXXXX")
-  if jq '.plugins = ((.plugins // []) | map(select(.id != "thecalamityjoe87.dock")))' "$CFG" >"$tmp" 2>/dev/null &&
+  if jq '.plugins = ((.plugins // []) | map(select(.id != "thecalamityjoe87.hangar")))' "$CFG" >"$tmp" 2>/dev/null &&
     jq -e . "$tmp" >/dev/null 2>&1; then
     cp "$CFG" "$CFG.bak.$STAMP"
     mv "$tmp" "$CFG"

@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Install the thecalamityjoe87.dock Omarchy shell plugin from this repo.
+# Install the thecalamityjoe87.hangar Omarchy shell plugin from this repo.
 #
 # Everything is deployed as a symlink back into this checkout, so the repo
 # stays the single source of truth: edit here, commit here, and the live
@@ -17,11 +17,11 @@ set -euo pipefail
 
 REPO="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 CFG="$HOME/.config/omarchy/shell.json"
-PLUGIN_DEST="$HOME/.config/omarchy/plugins/thecalamityjoe87.dock"
-BIN_DEST="$HOME/.local/bin/omarchy-dock-config"
-HYPR_DEST="$HOME/.config/hypr/dock.lua"
+PLUGIN_DEST="$HOME/.config/omarchy/plugins/thecalamityjoe87.hangar"
+BIN_DEST="$HOME/.local/bin/omarchy-hangar-config"
+HYPR_DEST="$HOME/.config/hypr/hangar.lua"
 HYPRLAND_LUA="$HOME/.config/hypr/hyprland.lua"
-REQUIRE_LINE='pcall(require, "hypr.dock") -- OmarchyDock'
+REQUIRE_LINE='pcall(require, "hypr.hangar") -- Hangar'
 OMARCHY_PATH="${OMARCHY_PATH:-/usr/share/omarchy}"
 STAMP="$(date +%s)"
 
@@ -85,7 +85,7 @@ link() {
 # ------------------------------------------------------------ prerequisites
 
 command -v jq >/dev/null 2>&1 || die "jq is required but not installed."
-command -v gum >/dev/null 2>&1 || warn "gum is not installed — omarchy-dock-config needs it (omarchy pkg add gum)."
+command -v gum >/dev/null 2>&1 || warn "gum is not installed — omarchy-hangar-config needs it (omarchy pkg add gum)."
 command -v inotifywait >/dev/null 2>&1 || warn "inotify-tools is not installed — scripts/dev-watch.sh needs it."
 [[ -d $OMARCHY_PATH ]] || warn "$OMARCHY_PATH not found — is this an Omarchy system?"
 
@@ -93,37 +93,53 @@ command -v inotifywait >/dev/null 2>&1 || warn "inotify-tools is not installed �
 
 info "Linking plugin, configurator, and Hyprland settings"
 link "$REPO" "$PLUGIN_DEST"
-# Before 2.5.0 this fork used Robin Fuller's id, rdf.dock. Drop the old link
-# if it points here, or the shell would load the dock twice.
-OLD_DEST="$HOME/.config/omarchy/plugins/rdf.dock"
-if [[ -L $OLD_DEST && "$(readlink -f "$OLD_DEST")" == "$(readlink -f "$REPO")" ]]; then
-  run rm -f "$OLD_DEST"
-  ok "removed the old ${OLD_DEST/#$HOME/\~} link"
-fi
-link "$REPO/bin/omarchy-dock-config" "$BIN_DEST"
-link "$REPO/hypr/dock.lua" "$HYPR_DEST"
+# Earlier ids and file names: rdf.dock (Robin Fuller's original, before
+# 2.5.0) and thecalamityjoe87.dock (before 2.7.0, when the fork became
+# Hangar). Drop old links that point into this checkout, or the shell would
+# load the dock twice and stale links would linger.
+for OLD_DEST in \
+  "$HOME/.config/omarchy/plugins/rdf.dock" \
+  "$HOME/.config/omarchy/plugins/thecalamityjoe87.dock" \
+  "$HOME/.local/bin/omarchy-dock-config" \
+  "$HOME/.config/hypr/dock.lua"; do
+  if [[ -L $OLD_DEST && "$(readlink -m "$OLD_DEST")" == "$(readlink -f "$REPO")"* ]]; then
+    run rm -f "$OLD_DEST"
+    ok "removed the old ${OLD_DEST/#$HOME/\~} link"
+  fi
+done
+link "$REPO/bin/omarchy-hangar-config" "$BIN_DEST"
+link "$REPO/hypr/hangar.lua" "$HYPR_DEST"
 
 case ":$PATH:" in
   *":$HOME/.local/bin:"*) ;;
-  *) warn "~/.local/bin is not on PATH — omarchy-dock-config will not be callable by name." ;;
+  *) warn "~/.local/bin is not on PATH — omarchy-hangar-config will not be callable by name." ;;
 esac
 
 # ------------------------------------------------------- hyprland.lua wiring
 #
-# pcall keeps a missing dock.lua from taking the whole Hyprland config down
+# pcall keeps a missing hangar.lua from taking the whole Hyprland config down
 # with it, so removing this checkout degrades to "no blur" rather than "no
 # window manager config".
 
-info "Wiring hypr/dock.lua into hyprland.lua"
+info "Wiring hypr/hangar.lua into hyprland.lua"
 if [[ ! -f $HYPRLAND_LUA ]]; then
   warn "$HYPRLAND_LUA not found — add '$REQUIRE_LINE' to your Hyprland config by hand."
-elif grep -qF 'require("hypr.dock")' "$HYPRLAND_LUA"; then
-  ok "hyprland.lua already requires hypr.dock"
+elif grep -qF 'require, "hypr.hangar")' "$HYPRLAND_LUA"; then
+  ok "hyprland.lua already requires hypr.hangar"
+elif grep -qF 'require, "hypr.dock")' "$HYPRLAND_LUA"; then
+  # Installed before 2.7.0, when the file was hypr/dock.lua.
+  if $DRY_RUN; then
+    printf '   would point the hypr.dock require in hyprland.lua at hypr.hangar\n'
+  else
+    cp "$HYPRLAND_LUA" "$HYPRLAND_LUA.bak.$STAMP"
+    sed -i 's/require, "hypr\.dock")/require, "hypr.hangar")/' "$HYPRLAND_LUA"
+    ok "pointed the hypr.dock require at hypr.hangar (backup: hyprland.lua.bak.$STAMP)"
+  fi
 elif $DRY_RUN; then
   printf '   would append to hyprland.lua: %s\n' "$REQUIRE_LINE"
 else
   cp "$HYPRLAND_LUA" "$HYPRLAND_LUA.bak.$STAMP"
-  printf '\n-- Blur and layer rules for the dock (see the OmarchyDock repo).\n%s\n' \
+  printf '\n-- Blur and layer rules for the dock (see the Hangar repo).\n%s\n' \
     "$REQUIRE_LINE" >>"$HYPRLAND_LUA"
   ok "appended require to hyprland.lua (backup: hyprland.lua.bak.$STAMP)"
 fi
@@ -152,35 +168,37 @@ if [[ ! -f $CFG ]]; then
   fi
 fi
 
-# Carry settings over from the old rdf.dock id, unless an entry under the new
-# id already exists.
-if [[ -f $CFG ]] && ! $DRY_RUN &&
-  jq -e '.plugins[]? | select(.id=="rdf.dock")' "$CFG" >/dev/null 2>&1 &&
-  ! jq -e '.plugins[]? | select(.id=="thecalamityjoe87.dock")' "$CFG" >/dev/null 2>&1; then
-  tmp=$(mktemp "$CFG.XXXXXX") || die "could not stage a shell.json update."
-  if jq '.plugins |= map(if .id == "rdf.dock" then .id = "thecalamityjoe87.dock" else . end)' \
-    "$CFG" >"$tmp" 2>/dev/null && jq -e . "$tmp" >/dev/null 2>&1; then
-    cp "$CFG" "$CFG.bak.$STAMP"
-    mv "$tmp" "$CFG"
-    ok "renamed the rdf.dock entry in shell.json to thecalamityjoe87.dock (backup: shell.json.bak.$STAMP)"
-  else
-    rm -f "$tmp"
-    warn "could not rename the rdf.dock entry in shell.json — rename its id by hand."
+# Carry settings over from an older id (rdf.dock, then thecalamityjoe87.dock),
+# unless an entry under the new id already exists.
+for OLD_ID in thecalamityjoe87.dock rdf.dock; do
+  if [[ -f $CFG ]] && ! $DRY_RUN &&
+    jq -e --arg old "$OLD_ID" '.plugins[]? | select(.id==$old)' "$CFG" >/dev/null 2>&1 &&
+    ! jq -e '.plugins[]? | select(.id=="thecalamityjoe87.hangar")' "$CFG" >/dev/null 2>&1; then
+    tmp=$(mktemp "$CFG.XXXXXX") || die "could not stage a shell.json update."
+    if jq --arg old "$OLD_ID" '.plugins |= map(if .id == $old then .id = "thecalamityjoe87.hangar" else . end)' \
+      "$CFG" >"$tmp" 2>/dev/null && jq -e . "$tmp" >/dev/null 2>&1; then
+      cp "$CFG" "$CFG.bak.$STAMP"
+      mv "$tmp" "$CFG"
+      ok "renamed the $OLD_ID entry in shell.json to thecalamityjoe87.hangar (backup: shell.json.bak.$STAMP)"
+    else
+      rm -f "$tmp"
+      warn "could not rename the $OLD_ID entry in shell.json — rename its id by hand."
+    fi
   fi
-fi
+done
 
 seed_config() {
   local tmp
   tmp=$(mktemp "$CFG.XXXXXX") || die "could not stage a shell.json update."
 
   if ! jq --slurpfile dock "$REPO/config/shell.dock.json" \
-    '.plugins = ((.plugins // []) | map(select(.id != "thecalamityjoe87.dock")) + $dock)' \
+    '.plugins = ((.plugins // []) | map(select(.id != "thecalamityjoe87.hangar")) + $dock)' \
     "$CFG" >"$tmp" 2>/dev/null; then
     rm -f "$tmp"
     die "failed to merge the dock entry — shell.json is unchanged."
   fi
 
-  if ! jq -e '.plugins[] | select(.id=="thecalamityjoe87.dock") | .id' "$tmp" >/dev/null 2>&1; then
+  if ! jq -e '.plugins[] | select(.id=="thecalamityjoe87.hangar") | .id' "$tmp" >/dev/null 2>&1; then
     rm -f "$tmp"
     die "merge dropped the dock entry — shell.json is unchanged."
   fi
@@ -193,8 +211,8 @@ seed_config() {
 backup_note() { $CREATED_CFG || printf ' (backup: shell.json.bak.%s)' "$STAMP"; }
 
 if $DRY_RUN; then
-  printf '   would seed or keep the thecalamityjoe87.dock entry in shell.json\n'
-elif jq -e '.plugins[]? | select(.id=="thecalamityjoe87.dock")' "$CFG" >/dev/null 2>&1; then
+  printf '   would seed or keep the thecalamityjoe87.hangar entry in shell.json\n'
+elif jq -e '.plugins[]? | select(.id=="thecalamityjoe87.hangar")' "$CFG" >/dev/null 2>&1; then
   if $REPLACE_CONFIG; then
     seed_config
     ok "replaced the dock entry with this repo's defaults$(backup_note)"
@@ -223,9 +241,9 @@ fi
 
 cat <<EOF
 
-Done. Hover the bottom edge of the screen to reveal the dock.
+Done. Hover the bottom edge of the screen to reveal Hangar.
 
-  Configure it:  omarchy-dock-config      (or right-click the dock)
+  Configure it:  omarchy-hangar-config      (or right-click the dock)
   Live editing:  ./scripts/dev-watch.sh   (reloads the shell as you edit)
   Remove it:     ./uninstall.sh
 EOF
