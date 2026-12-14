@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regenerate glyphs.json — the picker's glyph catalogue.
+"""Regenerate glyphs.json — the picker's glyph catalog.
 
 Names and codepoints come from the Nerd Fonts project's own glyphnames.json,
 so nothing here is hand-typed and nothing drifts from what the font actually
@@ -10,7 +10,7 @@ fonts by ~100 devicons).
 
 Entries carry `cat` for the picker's category chips and `pop` for the
 curated "Popular" tab, which is the hand-picked list below — the one part
-of the file that is a judgement call rather than derived data.
+of the file that is a judgment call rather than derived data.
 
     ./scripts/build-glyphs.py [--font PATH] [--offline]
 
@@ -168,7 +168,7 @@ def glyphnames(offline):
     return json.load(open(CACHE))
 
 
-def categorise(prefix, human):
+def categorize(prefix, human):
     if prefix in ("dev", "linux", "seti"):
         return "apps"
     if prefix in ("cod", "oct"):
@@ -203,7 +203,7 @@ def main():
             continue
         human = key.split("-", 1)[1].replace("_", " ").strip()
         rows.append({"key": key, "prefix": prefix, "name": human,
-                     "glyph": chr(cp), "cat": categorise(prefix, human)})
+                     "glyph": chr(cp), "cat": categorize(prefix, human)})
 
     by_key = {r["key"]: r for r in rows}
     absent = [k for k in POPULAR if k not in by_key]

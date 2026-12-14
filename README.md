@@ -15,7 +15,7 @@
 A macOS-style dock for the [Omarchy](https://omarchy.org/) shell. Hover the
 bottom edge of the screen and it slides up; move away and it hides again.
 It can live on any edge — bottom, top, or vertical against the left or
-right — aligned to the start, centre, or end of that edge (`edge`/`align`,
+right — aligned to the start, center, or end of that edge (`edge`/`align`,
 or "Position on screen" in the configurator).
 
 Two sections: **pinned** launchers on the left (glyphs or app icons, themed
@@ -57,7 +57,7 @@ and a terminal configurator, `omarchy-dock-config`.
 The settings GUI is drawn with the shell's own controls and has two tabs.
 **Items** lists everything pinned — add an app (searchable), a command or a
 divider, reorder with the arrows or ↑/↓, and edit the selected item on the
-right: name, what it opens, what a click runs, icon or glyph, colour, size,
+right: name, what it opens, what a click runs, icon or glyph, color, size,
 a "only show while" command and the window class it matches. **Dock**
 holds the dock-wide settings in sections (position, size, look, running
 apps, show and hide), each with a reset-to-default button. Everything
@@ -150,10 +150,10 @@ Settings on the plugin entry:
 | `align` | Placement along that edge: `"center"` (default), `"start"`, or `"end"` (`"left"`/`"right"`/`"top"`/`"bottom"` are accepted as aliases) |
 | `iconSize` | Icon edge length in px |
 | `labels` | Show a label beside the hovered item (above a horizontal dock, inward of a vertical one) |
-| `magnify`, `magnifyAmount`, `magnifySpread` | macOS-style parabolic magnification (default on): icons near the pointer grow on a curve and push their neighbours apart. `magnifyAmount` is how much bigger the icon under the pointer gets (0.6, the default, is 60%; up to 1 = double), `magnifySpread` how many icons either side are affected (default 3) |
+| `magnify`, `magnifyAmount`, `magnifySpread` | macOS-style parabolic magnification (default on): icons near the pointer grow on a curve and push their neighbors apart. `magnifyAmount` is how much bigger the icon under the pointer gets (0.6, the default, is 60%; up to 1 = double), `magnifySpread` how many icons either side are affected (default 3) |
 | `tiles`, `tileStyle`, `tileOpacity`, `tileRadius` | Draw items as themed tiles |
 | `cornerRadius`, `edgeGap` | Shape and offset of the dock card |
-| `fullWidth` | Stretch the card along the whole edge, edge gap on all sides (icons stay centred) |
+| `fullWidth` | Stretch the card along the whole edge, edge gap on all sides (icons stay centered) |
 | `revealDelay`, `hideDelay` | Hover-in and hover-out delays in ms |
 | `stackDelay` | Hover dwell before a running icon's window previews open, in ms (default 300) |
 | `stackIdleClose` | Close the window previews once the pointer has been off them this long, in ms, even while still on the dock (0, the default, keeps them up while on the dock) |
@@ -168,7 +168,7 @@ Settings on the plugin entry:
 | `showAppGrid`, `appGridCommand` | An app-grid icon at the start. By default it opens the dock's own app grid: Omarchy's built-in dock grid (search, arrow keys, Enter; right-click to keep an app in the dock or uninstall it; drag an app onto the dock to pin it). Set `appGridCommand` to run another launcher instead. `omarchy-shell thecalamityjoe87.dock apps` toggles the grid, for a keybinding or the Omarchy menu (see below) |
 | `autoSize`, `iconFill` | Measure every icon's painted area and scale it so artwork from different icon sets looks the same size (default on; `iconFill` is the share of the slot the artwork fills, default 0.82). A per-item `iconScale` opts that item out |
 | `showTrash` | The Trash at the end, after a divider: click opens it, right-click to empty; the icon fills when it holds something. Drop files on it to move them to the Trash: from a stack (stack items drag like files from a file manager), the desktop, or any app that drags files. A file drag at the screen edge brings the dock up, and the lid opens over the Trash |
-| `showStacks`, `stacks` | Folder stacks, macOS-style, between the divider and the Trash (Dock settings → Stacks). `stacks` lists the folders, default `[{ "path": "~/Downloads" }]`; each may set `label`, `sort`, `display` and `view`. Click a stack to open it: **fan** (newest files rising from the icon, bottom docks only), **grid** or **list** (click a folder to open it in place), or **auto** (fan for up to 12 items on a bottom dock, otherwise grid). Right-click for sort, display and view, or to remove the stack. Folders are watched by [scripts/stack-watch.py](scripts/stack-watch.py) (needs python-gobject), so new downloads appear right away. `omarchy-shell thecalamityjoe87.dock folder 0` toggles the first stack |
+| `showStacks`, `stacks` | Folder stacks, macOS-style, between the divider and the Trash (Dock settings → Contents to turn them on, → Folder stacks for view, display and sort). `stacks` lists the folders, default `[{ "path": "~/Downloads" }]`; each may set `label`, `sort`, `display` and `view`. Click a stack to open it: **fan** (newest files rising from the icon, bottom docks only), **grid** or **list** (click a folder to open it in place), or **auto** (fan for up to 12 items on a bottom dock, otherwise grid). Right-click for sort, display and view, or to remove the stack. Folders are watched by [scripts/stack-watch.py](scripts/stack-watch.py) (needs python-gobject), so new downloads appear right away. `omarchy-shell thecalamityjoe87.dock folder 0` toggles the first stack |
 | `stackSort`, `stackDisplay`, `stackView` | Defaults for every stack: sort `"added"` (default), `"modified"`, `"name"` or `"kind"`; display `"stack"` (default, newest files piled on the icon) or `"folder"`; view `"auto"` (default), `"fan"`, `"grid"` or `"list"`. A stack's own keys override them |
 
 Item keys: `exec`, `desktop`, `glyph`, `icon`, `label`, `iconScale`, `tint`,
@@ -179,8 +179,8 @@ shows when it exits 0).
 
 An item can be drawn as a Nerd Font glyph instead of its app icon, in the
 theme's ink, so the dock reads like the rest of the shell rather than a row
-of full-colour logos. Both pickers — **Icon → Glyph** in the settings
-GUI and `omarchy-dock-config` — offer the same catalogue: every icon the
+of full-color logos. Both pickers — **Icon → Glyph** in the settings
+GUI and `omarchy-dock-config` — offer the same catalog: every icon the
 installed Nerd Font can actually draw, around 10,800 of them, from Material
 Design, Font Awesome, Devicons, Codicons, Octicons, the distro logos and the
 weather set.
@@ -191,11 +191,11 @@ usually needs — with a search box and category chips (Apps, Code, Files,
 System, Media, Comms, UI, Places, Nature, Symbols, Other, All) above the
 grid. Search matches the name, the category and the icon set, so `rust`,
 `arrow`, `weather` and `dev` all work, and typing anything jumps out of
-Popular into the full catalogue. Hover a tile to see its name. In the TUI
+Popular into the full catalog. Hover a tile to see its name. In the TUI
 the same list comes up under `gum filter`, one glyph per row with its
 category appended.
 
-Anything the catalogue misses can still be pasted in by hand — "Paste a
+Anything the catalog misses can still be pasted in by hand — "Paste a
 glyph" in the TUI, or `"glyph": "󰊯"` in `shell.json`. A glyph wins over
 `icon` and over the desktop entry's own artwork.
 

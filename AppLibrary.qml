@@ -6,7 +6,7 @@ import "AppSearch.js" as AppSearch
 
 // The app list behind the dock's app grid (AppGrid.qml). Omarchy hands its
 // AppLibrary only to first-party plugins and "menu" plugins, so the dock
-// keeps a small one of its own with the same behaviour: every desktop
+// keeps a small one of its own with the same behavior: every desktop
 // entry Omarchy's launcher shows (minus default/omarchy/launcher.hides and
 // entries hidden for this desktop), searched and ordered by Omarchy's own
 // AppSearch.js, launched and removed with Omarchy's commands. Icons come

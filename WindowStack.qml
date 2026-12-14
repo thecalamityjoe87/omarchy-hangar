@@ -154,7 +154,7 @@ PopupWindow {
     onTriggered: if (!stackHover.hovered && stack.dock.dockHovers === 0) stack.close()
   }
 
-  // Grows inward from a point just off the card, centred on the icon —
+  // Grows inward from a point just off the card, centered on the icon —
   // same scheme as the context menu, see Dock.popupAnchorPoint.
   anchor {
     adjustment: PopupAdjustment.Slide

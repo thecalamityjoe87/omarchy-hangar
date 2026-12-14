@@ -49,7 +49,7 @@ Item {
 
   // Whether this item's icon is colorized to the theme. Per-item `tint`
   // wins; otherwise running-section items follow tintRunning and pinned
-  // ones tintIcons. Glyphs are already ink-coloured and ignore all of it.
+  // ones tintIcons. Glyphs are already ink-colored and ignore all of it.
   readonly property bool tinted: {
     var t = Util.isPlainObject(modelData) ? modelData.tint : undefined
     if (typeof t === "boolean") return t
@@ -68,7 +68,7 @@ Item {
     return isFinite(n) && n > 0 ? Math.max(0.5, Math.min(1.6, n)) : 1.0
   }
 
-  // Glyph ink is measurable, unlike an icon's alpha, so glyphs normalise
+  // Glyph ink is measurable, unlike an icon's alpha, so glyphs normalize
   // themselves: measure the tight bounding box at a reference size, then
   // pick the size that lands the ink at the target fraction of the slot.
   TextMetrics {
@@ -188,8 +188,8 @@ Item {
 
     // Inside a tile the artwork sits inset; without one it uses the whole
     // slot as before.
-    // Rounded to an even size, so every icon's centre falls on a whole pixel
-    // and the running marker (also even) centres under it exactly.
+    // Rounded to an even size, so every icon's center falls on a whole pixel
+    // and the running marker (also even) centers under it exactly.
     readonly property int box: 2 * Math.round(
       cell.dock.slot * (cell.dock.tiles ? cell.dock.tileInset : 1.0) * cell.iconScale * art.autoScale / 2)
 
@@ -400,7 +400,7 @@ Item {
     }
 
     // Click-and-hold is the trackpad-friendly route to the context menu
-    // (macOS dock behaviour). Qt suppresses `tapped` on the release that
+    // (macOS dock behavior). Qt suppresses `tapped` on the release that
     // follows a long press, so holding never also launches. Hold vs drag
     // is settled by motion alone: moving past the drag threshold before
     // 0.5s cancels this handler (DragHandler's exclusive grab), and moving
@@ -469,7 +469,7 @@ Item {
     anchors.rightMargin: Math.round(-width * 0.2)
     anchors.topMargin: Math.round(-height * 0.2)
     color: pinHover.hovered ? Color.accent : Util.alpha(Color.accent, 0.9)
-    // A hairline of the card colour so the badge reads as sitting on top
+    // A hairline of the card color so the badge reads as sitting on top
     // of the artwork rather than fused to it.
     border.width: 1
     border.color: Color.popups.background
@@ -510,7 +510,7 @@ Item {
     id: indicator
     readonly property bool line: cell.dock.runningIndicator === "line"
     readonly property int marks: Math.min(cell.wins.length, 3)
-    // Centred on the icon as drawn, not the slot: both get rounded to whole
+    // Centered on the icon as drawn, not the slot: both get rounded to whole
     // pixels, and a box and marker of different parity land half a pixel
     // apart, visible at fractional scales. Icon boxes are always even (see
     // art.box), so every length here is too.
@@ -555,7 +555,7 @@ Item {
   }
 
   // Unread badge: the app's own count (or a dot when it only flags itself
-  // urgent), in the theme's urgent colour. Top-right, like the pin badge,
+  // urgent), in the theme's urgent color. Top-right, like the pin badge,
   // and it yields to the pin badge while hovered.
   Rectangle {
     id: unreadBadge

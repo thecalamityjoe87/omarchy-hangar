@@ -7,7 +7,7 @@
 # immediately, with no restart. (Only edits to the plugin's own Dock.qml
 # need `omarchy restart shell`; nothing here touches that.)
 #
-# Items can be drawn as full-colour app icons or as Nerd Font glyphs; the
+# Items can be drawn as full-color app icons or as Nerd Font glyphs; the
 # glyph picker under "Change icon / glyph" carries every glyph the installed
 # Nerd Font can draw (~10,800, popular ones first), and any glyph can also
 # be pasted. Tiles default to the shell's button styling so the
@@ -51,7 +51,7 @@ require() {
 # whole bar, not just the dock. Extra arguments are passed to jq, for
 # callers that need --arg/--argjson bindings in the expression.
 #
-# Writes are serialised with a lock: the settings GUI fires one subprocess
+# Writes are serialized with a lock: the settings GUI fires one subprocess
 # per change, and two read-modify-writes racing each other would silently
 # drop one of them. The backup goes to a file of our own — shell.json.bak
 # is where omarchy-refresh-shell leaves the user's config when it resets
@@ -172,8 +172,8 @@ list_apps() {
 # ------------------------------------------------------------------ glyphs
 #
 # A glyph is a Nerd Font character standing in for an app icon. Drawn in the
-# shell's text colour it makes the dock read like the rest of the Quickshell
-# kit instead of a row of full-colour logos. Any item can carry one; it wins
+# shell's text color it makes the dock read like the rest of the Quickshell
+# kit instead of a row of full-color logos. Any item can carry one; it wins
 # over `icon` and over the desktop entry's own artwork.
 
 # glyph<TAB>name<TAB>category. Popular ones come first, then the rest by
@@ -356,7 +356,7 @@ add_apps() {
   notice "Added $added item(s)."
 
   # A glyph dock wants glyphs on newcomers too; offer them straight away
-  # rather than leaving one full-colour icon in a row of monochrome ones.
+  # rather than leaving one full-color icon in a row of monochrome ones.
   gum confirm "Give the new item(s) a glyph now?" || return
   local i count
   count=$(item_count)
@@ -521,7 +521,7 @@ set_flag() {
 # Tiles are painted one of two ways. "button" borrows the shell's [controls]
 # tokens — the same fill and 1px border every Quickshell button has, with a
 # hover state — so the dock reads as part of the kit. "flat" is a plain wash
-# of the text colour at `tileOpacity`. Because the dock treats a present
+# of the text color at `tileOpacity`. Because the dock treats a present
 # `tileOpacity` as a request for flat, choosing button has to drop it.
 set_tile_style() {
   local current choice
@@ -561,8 +561,8 @@ set_position() {
     pick=$(gum choose "Top" "Middle" "Bottom" --header "Where along the $edge edge?  (currently: $cur_align)")
     case $pick in Top) align=start ;; Middle) align=center ;; Bottom) align=end ;; *) return ;; esac
   else
-    pick=$(gum choose "Left" "Centre" "Right" --header "Where along the $edge edge?  (currently: $cur_align)")
-    case $pick in Left) align=start ;; Centre) align=center ;; Right) align=end ;; *) return ;; esac
+    pick=$(gum choose "Left" "Center" "Right" --header "Where along the $edge edge?  (currently: $cur_align)")
+    case $pick in Left) align=start ;; Center) align=center ;; Right) align=end ;; *) return ;; esac
   fi
   local filter='.'
   if [[ $edge == bottom ]]; then filter+=' | del(.edge)'; else filter+=" | .edge = \"$edge\""; fi
@@ -590,9 +590,9 @@ set_glyph_color() {
   local current choice
   current=$(dock_field '.glyphColor // "text"')
   choice=$(gum choose \
-    "Text — the popup text colour, accent on hover" \
+    "Text — the popup text color, accent on hover" \
     "Accent — always the theme accent" \
-    --header "Glyph colour  (currently: $current)")
+    --header "Glyph color  (currently: $current)")
   case $choice in
     Text*)   apply 'del(.glyphColor)' ;;
     Accent*) apply '.glyphColor = "accent"' ;;
@@ -613,7 +613,7 @@ appearance() {
     printf '  tiles       %s (%s, roundness %s)\n' "$(dock_field '.tiles // false')" \
       "$(dock_field 'if .tileStyle == "flat" or .tileOpacity != null then "flat, opacity \(.tileOpacity // 16)" else "button" end')" \
       "$(dock_field '.tileRadius // "theme"')"
-    printf '  glyphs      colour %s, size %s\n' "$(dock_field '.glyphColor // "text"')" "$(dock_field '.glyphScale // 58')"
+    printf '  glyphs      color %s, size %s\n' "$(dock_field '.glyphColor // "text"')" "$(dock_field '.glyphScale // 58')"
     printf '  dock bg     %s\n' "$(dock_field '.backgroundOpacity // 100')"
     printf '  icon alpha  %s\n' "$(dock_field '.iconOpacity // 100')"
     printf '  border      %s\n' "$(dock_field '.border // true')"
@@ -627,7 +627,7 @@ appearance() {
       "Position on screen" \
       "Icon size" "Spacing between icons" "Padding around icons" \
       "Icon tiles" "Tile style" "Tile opacity" "Tile roundness" "Icon size inside tile" \
-      "Glyph colour" "Glyph size" \
+      "Glyph color" "Glyph size" \
       "Dock corner roundness" \
       "Dock background opacity" "Icon opacity" \
       "Border" "Gap from screen edge" "Stay up on an empty workspace" \
@@ -647,7 +647,7 @@ appearance() {
       "Tile opacity")             set_number tileOpacity "Tile opacity, 0-100 (flat style only — setting this switches to flat)" 16 ;;
       "Tile roundness")           set_tile_radius ;;
       "Icon size inside tile")    set_number tileInset "How much of the tile the icon fills, 0-100" 76 ;;
-      "Glyph colour")             set_glyph_color ;;
+      "Glyph color")             set_glyph_color ;;
       "Glyph size")               set_number glyphScale "Glyph height as a % of the slot, 30-90" 58 ;;
       "Dock background opacity")  set_number backgroundOpacity "Dock background opacity, 0-100" 100 ;;
       "Icon opacity")             set_number iconOpacity "Icon opacity, 0-100" 100 ;;
@@ -674,7 +674,7 @@ appearance() {
 # some carry heavy transparent padding, and a square logo reads much bigger
 # than a circle at identical box size. Measuring painted *area* captures both
 # at once — a circle covers ~79% of its bounding box, a square 100% — so
-# equalising area equalises how large each icon looks.
+# equalizing area equalizes how large each icon looks.
 #
 # scale = sqrt(target / coverage), because area grows with the square of the
 # scale. Clamped so the sparsest icon grows by at most 15%, which keeps every
@@ -702,7 +702,7 @@ icon_file_for_name() {
     sort -rn | head -1 | cut -f2
 }
 
-# SVGs must be rasterised at a fixed size before their alpha means anything.
+# SVGs must be rasterized at a fixed size before their alpha means anything.
 icon_coverage() {
   local file=$1
   if [[ $file == *.svg ]]; then
@@ -791,7 +791,7 @@ set_condition() {
     --placeholder "pgrep xfreerdp" \
     --value "$current")
 
-  # gum returns empty both for a cleared field and for a cancelled prompt;
+  # gum returns empty both for a cleared field and for a canceled prompt;
   # confirm before dropping an existing condition so escape isn't destructive.
   if [[ -z $cmd ]]; then
     [[ -z $current ]] && return
@@ -851,7 +851,7 @@ set_click_action() {
   current=$(dock_field ".items[$idx].action // empty")
   local picked
   # gum hands back the value after the delimiter; the plain-launch row
-  # carries "-" so it can't be confused with a cancelled prompt.
+  # carries "-" so it can't be confused with a canceled prompt.
   picked=$( { printf 'Open %s (plain launch)\t-\n' "$label"
               awk -F'\t' '{ printf "%s\t%s\n", $2, $1 }' <<<"$actions"; } |
             gum choose --header "A click on \"$label\" opens…  (now: ${current:-the app})" \

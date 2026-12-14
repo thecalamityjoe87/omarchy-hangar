@@ -41,11 +41,11 @@ import qs.Ui
 // or an absolute path, and overrides the desktop entry's own icon; `glyph`
 // in turn wins over `icon`, for entries with no icon on disk to point at —
 // or, paired with `desktop`, to launch an app while drawing a Nerd Font
-// glyph in the shell's text colour instead of its full-colour icon.
+// glyph in the shell's text color instead of its full-color icon.
 //
 // Look: `tiles` (bool) draws a container behind each slot. `tileStyle` is
 // "button" (default — painted with the theme's [controls] tokens, with a
-// hover state) or "flat" (a wash of the text colour at `tileOpacity`).
+// hover state) or "flat" (a wash of the text color at `tileOpacity`).
 // `glyphColor` is "text" (default) or "accent". Corner radii follow the
 // shell (`Style.cornerRadius`) unless `cornerRadius` / `tileRadius` are set.
 Item {
@@ -159,7 +159,7 @@ Item {
   // ------------------------------------------------------------- position
   //
   // `edge` is the screen edge the dock lives on; `align` places it along
-  // that edge — start/center/end read left/centre/right on a horizontal
+  // that edge — start/center/end read left/center/right on a horizontal
   // edge and top/middle/bottom on a vertical one. Everything below is
   // written in terms of a *main* axis (along the edge: the flow of icons)
   // and a *cross* axis (out from the edge: card thickness, label band,
@@ -197,7 +197,7 @@ Item {
     + (edge === "top" ? Border.top(dockBorder) : edge === "left" ? Border.left(dockBorder)
       : edge === "right" ? Border.right(dockBorder) : Border.bottom(dockBorder)))
 
-  // Icon tinting defaults. Pinned icons stay full-colour unless asked —
+  // Icon tinting defaults. Pinned icons stay full-color unless asked —
   // they're curated. Running-section icons tint by default, because an
   // arbitrary app landing in the dock shouldn't get to break the theme.
   // A per-item `tint` overrides either.
@@ -217,7 +217,7 @@ Item {
 
   // Hovering a running icon focuses nothing by default — the stack opens
   // and a click picks the window. hoverActivate:true focuses on row-hover
-  // instead, the full macOS behaviour, off because hover-focus steals
+  // instead, the full macOS behavior, off because hover-focus steals
   // focus from wherever you were typing.
   readonly property bool hoverActivate: flag("hoverActivate", false)
   // Hover dwell (ms) before the stack opens over a running icon; 0 opens it
@@ -561,7 +561,7 @@ Item {
   }
 
   // Insertion slot among the un-dragged cells, from the dragged cell's
-  // centre against the base-flow centres (base coords, not the shifted
+  // center against the base-flow centers (base coords, not the shifted
   // ones — comparing against positions this value itself moves would
   // oscillate).
   readonly property int dropIndex: {
@@ -771,7 +771,7 @@ Item {
   // shell Button — the theme's [controls] fill and border tokens at rest,
   // the hover-cursor tokens under the pointer — so the dock reads as one
   // more piece of the shell kit. "flat" is the older look: a plain wash of
-  // the popup text colour at `tileOpacity`, no border, no hover state.
+  // the popup text color at `tileOpacity`, no border, no hover state.
   // Setting `tileOpacity` at all selects "flat", so existing configs keep
   // their appearance.
   readonly property string tileStyle: (root.config.tileStyle === "flat" || root.config.tileOpacity !== undefined)
@@ -781,7 +781,7 @@ Item {
   readonly property real backgroundOpacity: fraction("backgroundOpacity", 1.0)
   readonly property real iconOpacity: fraction("iconOpacity", 1.0)
 
-  // Glyph ink at rest: "text" (popup text colour) or "accent". Under the
+  // Glyph ink at rest: "text" (popup text color) or "accent". Under the
   // pointer a glyph always takes the accent, matching how a hovered control
   // lights up elsewhere in the shell.
   readonly property color glyphColor: root.config.glyphColor === "accent" ? Color.accent : Color.popups.text
@@ -954,7 +954,7 @@ Item {
   // `style`: "solid" (default — the popup surface) or "glass" — the shell's
   // own glassy look, as on a glassy bar: the theme's bar background at
   // `glassOpacity` (default 0.35, the bar's), with Hyprland blurring what is
-  // behind it (hypr/dock.lua). The colour follows `omarchy theme set`.
+  // behind it (hypr/dock.lua). The color follows `omarchy theme set`.
   readonly property bool glass: String(config.style || "") === "glass"
   readonly property real glassOpacity: fraction("glassOpacity", 0.35)
   readonly property color glassColor: {
@@ -976,7 +976,7 @@ Item {
   // (scripts/icon-index.sh), current Omarchy icon set first. Third-party
   // plugins aren't handed the AppLibrary, and Qt's themed fallback can pick
   // a vendor PNG over the icon set's own SVG — one app drawn in a different
-  // style and size from its neighbours. The revision rides along on each
+  // style and size from its neighbors. The revision rides along on each
   // URL so a theme switch, which redraws the set's files in place, isn't
   // served from the image cache.
   readonly property string iconSetDir: (Quickshell.env("HOME") || "") + "/.local/state/omarchy/current/icons"
@@ -1342,7 +1342,7 @@ Item {
   //
   // macOS-style: with `magnify` on, icons near the pointer grow on a bell
   // curve — the one under it by `magnifyAmount` (0.6 = 60% bigger), its
-  // neighbours less, out to `magnifySpread` icons either side. Grown icons
+  // neighbors less, out to `magnifySpread` icons either side. Grown icons
   // push the others apart and the card widens with them; the icon under the
   // pointer stays where it is (a start- or end-aligned dock grows away from
   // its corner instead). Icons grow inward, away from the screen edge.
@@ -1403,7 +1403,7 @@ Item {
 
   function zoomOn(screenName) { return zoomLevel > 0 && zoomScreen === screenName }
 
-  // A cell's resting centre along the edge, in its window's coordinates:
+  // A cell's resting center along the edge, in its window's coordinates:
   // what popups anchor to, so a zoom easing out under them can't move them.
   function cellBaseCenter(cell) {
     var w = cell ? cell.QsWindow.window : null
@@ -1415,7 +1415,7 @@ Item {
   //
   // Icon sets disagree about padding: a Papercraft icon fills ~82% of its
   // canvas, a vendor PNG often 100%, so at the same box size some apps look
-  // a size up from their neighbours. With `autoSize` (default on) every
+  // a size up from their neighbors. With `autoSize` (default on) every
   // file icon is measured once — its painted bounding box against its
   // canvas, by scripts/icon-extent.sh — and scaled so the artwork itself
   // lands at `iconFill` of the box. An item's own `iconScale` still wins.
@@ -1565,7 +1565,7 @@ Item {
     : Math.max(Style.gapsOut, Style.space(4))
 
   // Window extents. Cross: edge strip + card + label band. Main: the card
-  // plus slack for a label centred on an end icon to spill into (a vertical
+  // plus slack for a label centered on an end icon to spill into (a vertical
   // dock's labels sit beside the card, so it needs none).
   readonly property int windowCross: innerBand + cardCross + edgeGap
   readonly property int windowMain: cardMain + (labels && !vertical ? Style.space(240) : 0) + zoomMaxExtra * 2
@@ -1581,7 +1581,7 @@ Item {
   // The inward face of the card: where popups and labels hang off.
   readonly property int cardInnerFace: edgeFirst ? edgeGap + cardCross : innerBand
 
-  // Popups (menu, window stack) hang off the card's inward face, centred on
+  // Popups (menu, window stack) hang off the card's inward face, centered on
   // the icon along the edge. Gravity is the direction the popup grows in
   // from its 1×1 anchor point; the point sits a small gap inward of the
   // card, in the label band, and is clamped so the popup stays inside the
@@ -1607,7 +1607,7 @@ Item {
   }
 
   // Main-axis offset of a card of the given length inside a window of the
-  // given length, per `align`. Centre is the layer-shell default placement
+  // given length, per `align`. Center is the layer-shell default placement
   // of the window itself; start/end anchor the window to that side and put
   // the card flush with it.
   function cardMainOffset(winLen, cardLen) {
@@ -1631,7 +1631,7 @@ Item {
   // delegates sharing this root, so without it a hover on one monitor
   // draws the label pill on every visible dock at once.
   property string hoveredScreen: ""
-  // Main-axis centre of the hovered icon, in window coordinates.
+  // Main-axis center of the hovered icon, in window coordinates.
   property real hoveredCenter: 0
   readonly property bool wantOpen: active && (hotspotHovers > 0 || dockHovers > 0 || dndActive)
 
@@ -2288,7 +2288,7 @@ Item {
   // The entry's runnable Desktop Actions — the freedesktop jump list
   // ("Additional applications actions"). Only for entries that can run
   // outside a terminal: actions inherit Terminal=, and gtk-launch is the
-  // only path here that honours it.
+  // only path here that honors it.
   function desktopActions(entry) {
     if (!entry || entry.runInTerminal || !entry.actions) return []
     var out = []
@@ -2368,7 +2368,7 @@ Item {
       WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
       // A full-length dock gets a full-length trigger zone regardless of
-      // the hotspot setting — a centred sliver under a monitor-wide card
+      // the hotspot setting — a centered sliver under a monitor-wide card
       // would be a guessing game. Otherwise the zone follows the card's
       // alignment: anchored to the same side, offset by the same edge gap.
       readonly property bool span: root.hotspotFullWidth || root.fullWidth
@@ -2468,7 +2468,7 @@ Item {
       WlrLayershell.layer: WlrLayer.Overlay
       WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
-      // Anchored to its edge. Along the edge, layer-shell centres a surface
+      // Anchored to its edge. Along the edge, layer-shell centers a surface
       // on any axis it is not anchored to — the `center` alignment for
       // free; start/end anchor that side and offset by the edge gap so the
       // card sits as far from the corner as it does from the edge.
@@ -2685,7 +2685,7 @@ Item {
                  && root.hoveredScreen === dockWindow.screenName && !root.dragging
         height: root.labelHeight
         width: Math.round(tipText.implicitWidth + Style.spacing.xxl * 2)
-        // Centred on the hovered icon along the edge, clamped so a label
+        // Centered on the hovered icon along the edge, clamped so a label
         // near either end of the dock stays inside the window; on the cross
         // axis it hangs off the card's inward face, in the label band.
         readonly property int along: Math.round(Math.max(Style.spacing.sm,

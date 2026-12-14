@@ -99,7 +99,7 @@ PopupWindow {
     dock.openPath(p)
   }
 
-  // Resize in place, then re-anchor so the card stays centred on the icon.
+  // Resize in place, then re-anchor so the card stays centered on the icon.
   onImplicitWidthChanged: if (open) Qt.callLater(function () { if (pop.open) pop.anchor.updateAnchor() })
   onImplicitHeightChanged: if (open) Qt.callLater(function () { if (pop.open) pop.anchor.updateAnchor() })
 
@@ -129,14 +129,14 @@ PopupWindow {
   readonly property var fanFiles: files.slice(0, fanMax)
   readonly property int fanRows: fanFiles.length + 1
   readonly property int fanHalf: Math.max(fanLabel + fanGap + fanIcon / 2, fanArc + fanIcon / 2 + pad)
-  // Where the stack's icon is, across this popup: the popup is centred on
+  // Where the stack's icon is, across this popup: the popup is centered on
   // it, but slides along the screen edge when it would run off, so the
   // fan's column is measured rather than assumed to be the middle.
   property real fanCenter: fanHalf
   function measureCenter() {
     var c = anchorCell
     if (!c || !visible || !pop.contentItem) return
-    // The icon's resting centre: magnification eases out as the stack
+    // The icon's resting center: magnification eases out as the stack
     // opens, and the fan must not chase it.
     var w = c.QsWindow.window
     var g = w.contentItem.mapToGlobal(dock.cellBaseCenter(c), 0)
@@ -145,7 +145,7 @@ PopupWindow {
     iconX = p.x
     fanCenter = Math.max(fanIcon / 2, Math.min(implicitWidth - fanIcon / 2 - fanArc, p.x))
   }
-  // The stack icon's centre across the popup, unclamped: where the grid's
+  // The stack icon's center across the popup, unclamped: where the grid's
   // items fly out from.
   property real iconX: implicitWidth / 2
   onVisibleChanged: if (visible) { fanCenter = fanHalf; iconX = implicitWidth / 2; centerTimer.ticks = 0; centerTimer.restart() }

@@ -65,7 +65,7 @@ PopupWindow {
 
   // Sweep selection: a click-and-hold that opened the menu can carry on
   // into it — the row under the still-held pointer lights up like a hover,
-  // and releasing there runs it (macOS dock behaviour). The pointer events
+  // and releasing there runs it (macOS dock behavior). The pointer events
   // never reach this popup: the button went down on the dock, so the
   // compositor's implicit grab keeps routing motion and the release to the
   // dock surface. DockItem forwards them here in dock-window coordinates.
@@ -320,7 +320,7 @@ PopupWindow {
   }
 
   // The popup grows inward from a 1×1 anchor point just off the dock card,
-  // centred on the icon — see Dock.popupAnchorPoint for the geometry and
+  // centered on the icon — see Dock.popupAnchorPoint for the geometry and
   // why it's a point rather than a rect beyond the dock.
   anchor {
     adjustment: PopupAdjustment.Slide
