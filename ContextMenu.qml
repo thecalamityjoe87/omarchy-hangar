@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Hyprland
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 // Right-click menu for a dock item, anchored above its tile.
@@ -279,7 +280,7 @@ PopupWindow {
   color: "transparent"
 
   readonly property int pad: Style.spacing.sm
-  readonly property var menuBorder: Border.surfaceSpec("popups", "border", Color.popups.border, Math.max(1, Style.space(2)))
+  readonly property var menuBorder: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Math.max(1, Style.space(2)))
 
   FontMetrics {
     id: fm
@@ -344,7 +345,7 @@ PopupWindow {
     id: card
     anchors.fill: parent
     radius: Math.min(menu.dock.cardRadius, Style.cornerRadius)
-    color: Util.alpha(Color.popups.background, 0.97)
+    color: Util.alpha(Commons.Color.popups.background, 0.97)
     borderSpec: menu.menuBorder
 
     Column {
@@ -378,7 +379,7 @@ PopupWindow {
             x: Style.spacing.lg
             anchors.bottom: parent.bottom
             text: row.modelData.label || ""
-            color: Util.alpha(Color.popups.text, 0.55)
+            color: Util.alpha(Commons.Color.popups.text, 0.55)
             font.family: Style.font.family
             font.pixelSize: Math.round(Style.font.bodySmall * 0.9)
             font.bold: true
@@ -390,14 +391,14 @@ PopupWindow {
             x: Style.spacing.md
             width: parent.width - Style.spacing.md * 2
             height: 1
-            color: Util.alpha(Color.popups.text, 0.2)
+            color: Util.alpha(Commons.Color.popups.text, 0.2)
           }
 
           Rectangle {
             visible: row.hot
             anchors.fill: parent
             radius: Math.max(2, Math.round(Style.cornerRadius / 2))
-            color: Util.alpha(Color.accent, 0.16)
+            color: Util.alpha(Commons.Color.accent, 0.16)
           }
 
           Text {
@@ -405,7 +406,7 @@ PopupWindow {
             x: Style.spacing.lg
             anchors.verticalCenter: parent.verticalCenter
             text: row.modelData.glyph || ""
-            color: row.hot ? Color.accent : Util.alpha(Color.popups.text, row.modelData.dim ? 0.6 : 1)
+            color: row.hot ? Commons.Color.accent : Util.alpha(Commons.Color.popups.text, row.modelData.dim ? 0.6 : 1)
             font.family: Style.font.family
             font.pixelSize: Style.font.bodySmall
           }
@@ -415,7 +416,7 @@ PopupWindow {
             x: Style.spacing.lg + menu.glyphColumn
             anchors.verticalCenter: parent.verticalCenter
             text: row.modelData.label || ""
-            color: row.hot ? Color.accent : Util.alpha(Color.popups.text, row.modelData.dim ? 0.6 : 1)
+            color: row.hot ? Commons.Color.accent : Util.alpha(Commons.Color.popups.text, row.modelData.dim ? 0.6 : 1)
             font.family: Style.font.family
             font.pixelSize: Style.font.bodySmall
             elide: Text.ElideRight

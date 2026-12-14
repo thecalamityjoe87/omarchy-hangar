@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Hyprland
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 // A folder stack's contents, macOS-style, opened by clicking the stack.
@@ -114,7 +115,7 @@ PopupWindow {
   property int hotIndex: -1
 
   readonly property int pad: Style.spacing.sm
-  readonly property var cardBorder: Border.surfaceSpec("popups", "border", Color.popups.border, Math.max(1, Style.space(2)))
+  readonly property var cardBorder: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Math.max(1, Style.space(2)))
   readonly property int bx: Border.left(cardBorder) + Border.right(cardBorder)
   readonly property int by: Border.top(cardBorder) + Border.bottom(cardBorder)
   readonly property int headerH: Math.round(Style.font.body + Style.spacing.md * 2 + Style.spacing.xs * 2)
@@ -355,9 +356,9 @@ PopupWindow {
           width: Math.min(pop.fanLabel, pillText.implicitWidth + Style.spacing.lg * 2)
           height: Math.round(Style.font.bodySmall + Style.spacing.md * 2)
           radius: height / 2
-          color: fanRow.hot ? Color.accent : Util.alpha(Color.popups.background, 0.92)
+          color: fanRow.hot ? Commons.Color.accent : Util.alpha(Commons.Color.popups.background, 0.92)
           border.width: 1
-          border.color: Util.alpha(Color.popups.border, 0.6)
+          border.color: Util.alpha(Commons.Color.popups.border, 0.6)
 
           Text {
             id: pillText
@@ -366,7 +367,7 @@ PopupWindow {
             text: fanRow.isOpen
               ? (pop.files.length > pop.fanMax ? (pop.files.length - pop.fanMax) + " more in Files" : "Open in Files")
               : String(fanRow.file ? fanRow.file.n : "")
-            color: fanRow.hot ? Color.popups.background : Color.popups.text
+            color: fanRow.hot ? Commons.Color.popups.background : Commons.Color.popups.text
             font.family: Style.font.family
             font.pixelSize: Style.font.bodySmall
             elide: Text.ElideMiddle
@@ -407,7 +408,7 @@ PopupWindow {
     visible: !pop.fan
     anchors.fill: parent
     radius: Math.min(pop.dock.cardRadius, Style.cornerRadius)
-    color: Util.alpha(Color.popups.background, 0.97)
+    color: Util.alpha(Commons.Color.popups.background, 0.97)
     borderSpec: pop.cardBorder
     opacity: pop.t
 
@@ -438,7 +439,7 @@ PopupWindow {
           anchors.verticalCenter: parent.verticalCenter
           x: Style.spacing.md
           text: "󰁍"
-          color: backHover.hovered ? Color.accent : Color.popups.text
+          color: backHover.hovered ? Commons.Color.accent : Commons.Color.popups.text
           font.family: Style.font.family
           font.pixelSize: Style.font.body
           HoverHandler { id: backHover; cursorShape: Qt.PointingHandCursor }
@@ -450,7 +451,7 @@ PopupWindow {
           width: parent.width - Style.space(64)
           horizontalAlignment: Text.AlignHCenter
           text: pop.curName
-          color: Color.popups.text
+          color: Commons.Color.popups.text
           font.family: Style.font.family
           font.pixelSize: Style.font.body
           font.bold: true
@@ -463,7 +464,7 @@ PopupWindow {
         anchors.horizontalCenter: parent.horizontalCenter
         y: header.height + (pop.bodyH - height) / 2
         text: "Folder is empty"
-        color: Util.alpha(Color.popups.text, 0.6)
+        color: Util.alpha(Commons.Color.popups.text, 0.6)
         font.family: Style.font.family
         font.pixelSize: Style.font.bodySmall
       }
@@ -538,7 +539,7 @@ PopupWindow {
             anchors.fill: parent
             anchors.margins: Style.space(3)
             radius: Math.max(2, Math.round(Style.cornerRadius / 2))
-            color: gcell.hot ? Util.alpha(Color.accent, 0.16) : "transparent"
+            color: gcell.hot ? Util.alpha(Commons.Color.accent, 0.16) : "transparent"
           }
 
           FileArt {
@@ -557,7 +558,7 @@ PopupWindow {
             width: parent.width - Style.space(10)
             horizontalAlignment: Text.AlignHCenter
             text: String(gcell.modelData.n)
-            color: gcell.hot ? Color.accent : Color.popups.text
+            color: gcell.hot ? Commons.Color.accent : Commons.Color.popups.text
             font.family: Style.font.family
             font.pixelSize: Style.font.bodySmall
             wrapMode: Text.Wrap
@@ -590,7 +591,7 @@ PopupWindow {
           Rectangle {
             anchors.fill: parent
             radius: Math.max(2, Math.round(Style.cornerRadius / 2))
-            color: lrow.hot ? Util.alpha(Color.accent, 0.16) : "transparent"
+            color: lrow.hot ? Util.alpha(Commons.Color.accent, 0.16) : "transparent"
           }
 
           FileArt {
@@ -609,7 +610,7 @@ PopupWindow {
             anchors.rightMargin: Style.spacing.sm
             anchors.verticalCenter: parent.verticalCenter
             text: String(lrow.modelData.n)
-            color: lrow.hot ? Color.accent : Color.popups.text
+            color: lrow.hot ? Commons.Color.accent : Commons.Color.popups.text
             font.family: Style.font.family
             font.pixelSize: Style.font.bodySmall
             elide: Text.ElideMiddle
@@ -621,7 +622,7 @@ PopupWindow {
             anchors.rightMargin: Style.spacing.md
             anchors.verticalCenter: parent.verticalCenter
             text: lrow.modelData.d ? "󰅂" : ""
-            color: Util.alpha(Color.popups.text, 0.6)
+            color: Util.alpha(Commons.Color.popups.text, 0.6)
             font.family: Style.font.family
             font.pixelSize: Style.font.bodySmall
           }
@@ -638,20 +639,20 @@ PopupWindow {
         width: parent.width
         height: pop.footerH - Style.space(4)
         radius: Math.max(2, Math.round(Style.cornerRadius / 2))
-        color: fhover.hovered ? Util.alpha(Color.accent, 0.16) : "transparent"
+        color: fhover.hovered ? Util.alpha(Commons.Color.accent, 0.16) : "transparent"
 
         Rectangle {
           width: parent.width
           height: 1
           y: -Style.space(2)
-          color: Util.alpha(Color.popups.text, 0.2)
+          color: Util.alpha(Commons.Color.popups.text, 0.2)
         }
 
         Text {
           anchors.centerIn: parent
           text: "󰉋  Open in Files" + (pop.view === "grid" && pop.gridRows > 4 || pop.view === "list" && pop.files.length > 14
             ? "  (" + pop.files.length + " items)" : "")
-          color: fhover.hovered ? Color.accent : Color.popups.text
+          color: fhover.hovered ? Commons.Color.accent : Commons.Color.popups.text
           font.family: Style.font.family
           font.pixelSize: Style.font.bodySmall
         }

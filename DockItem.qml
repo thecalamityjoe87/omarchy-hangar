@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 // One dock slot: a spacer rule, or a tile carrying a glyph or an icon.
@@ -135,7 +136,7 @@ Item {
     anchors.centerIn: parent
     width:  cell.dock.vertical ? Math.round(cell.dock.slot * 0.6) : cell.dock.ruleWidth
     height: cell.dock.vertical ? cell.dock.ruleWidth : Math.round(cell.dock.slot * 0.6)
-    color: Util.alpha(Color.popups.text, cell.isDivider ? 0.4 : 0.25)
+    color: Util.alpha(Commons.Color.popups.text, cell.isDivider ? 0.4 : 0.25)
   }
 
   // Tile and artwork share one parent so the hover magnify scales them
@@ -177,12 +178,12 @@ Item {
       radius: cell.dock.tileRadiusPx
       readonly property bool button: cell.dock.tileStyle === "button"
       readonly property bool hot: iconHover.hovered
-      color: !button ? Util.alpha(Color.popups.text, cell.dock.tileOpacity)
-           : hot     ? Style.hoverFillFor(Color.popups.text, Color.accent)
-                     : Style.normalFillFor(Color.popups.text, Color.accent)
+      color: !button ? Util.alpha(Commons.Color.popups.text, cell.dock.tileOpacity)
+           : hot     ? Style.hoverFillFor(Commons.Color.popups.text, Commons.Color.accent)
+                     : Style.normalFillFor(Commons.Color.popups.text, Commons.Color.accent)
       borderSpec: !button ? Border.none()
-                : hot     ? Border.controlSpec("hover-cursor", Color.popups.text, Color.accent)
-                          : Border.controlSpec("normal", Color.popups.text, Color.accent)
+                : hot     ? Border.controlSpec("hover-cursor", Commons.Color.popups.text, Commons.Color.accent)
+                          : Border.controlSpec("normal", Commons.Color.popups.text, Commons.Color.accent)
       Behavior on color { ColorAnimation { duration: 120 } }
     }
 
@@ -209,7 +210,7 @@ Item {
       visible: cell.glyph !== ""
       anchors.centerIn: parent
       text: cell.glyph
-      color: iconHover.hovered ? Color.accent : cell.dock.glyphColor
+      color: iconHover.hovered ? Commons.Color.accent : cell.dock.glyphColor
       Behavior on color { ColorAnimation { duration: 120 } }
       opacity: cell.dock.iconOpacity
       font.family: Style.font.family
@@ -232,7 +233,7 @@ Item {
         // Snapped to device pixels, so a scaled display can use its half steps.
         readonly property real dpr: cell.Window.window ? cell.Window.window.devicePixelRatio : 1
         readonly property real square: Math.round(parent.size * 0.185 * dpr) / dpr
-        property color tint: Color.bar.text
+        property color tint: Commons.Color.bar.text
         Behavior on tint { ColorAnimation { duration: 250; easing.type: Easing.OutCubic } }
 
         anchors.centerIn: parent
@@ -310,7 +311,7 @@ Item {
       // Oversampled so the hover scale stays crisp on raster icons.
       sourceOversample: cell.dock.slot * 2
       tinted: cell.tinted
-      ink: iconHover.hovered ? Color.accent : cell.dock.glyphColor
+      ink: iconHover.hovered ? Commons.Color.accent : cell.dock.glyphColor
     }
   }
 
@@ -468,16 +469,16 @@ Item {
     anchors.top: art.top
     anchors.rightMargin: Math.round(-width * 0.2)
     anchors.topMargin: Math.round(-height * 0.2)
-    color: pinHover.hovered ? Color.accent : Util.alpha(Color.accent, 0.9)
+    color: pinHover.hovered ? Commons.Color.accent : Util.alpha(Commons.Color.accent, 0.9)
     // A hairline of the card color so the badge reads as sitting on top
     // of the artwork rather than fused to it.
     border.width: 1
-    border.color: Color.popups.background
+    border.color: Commons.Color.popups.background
 
     Text {
       anchors.centerIn: parent
       text: "󰐃"
-      color: Color.popups.background
+      color: Commons.Color.popups.background
       font.family: Style.font.family
       font.pixelSize: Math.round(parent.width * 0.62)
     }
@@ -549,7 +550,7 @@ Item {
         width:  cell.dock.vertical ? indicator.across : indicator.markAlong
         height: cell.dock.vertical ? indicator.markAlong : indicator.across
         radius: indicator.line ? 1 : 2.5
-        color: Color.accent
+        color: Commons.Color.accent
       }
     }
   }
@@ -574,16 +575,16 @@ Item {
     anchors.top: art.top
     anchors.rightMargin: Math.round(-height * 0.2)
     anchors.topMargin: Math.round(-height * 0.2)
-    color: Color.urgent
+    color: Commons.Color.urgent
     border.width: 1
-    border.color: Color.popups.background
+    border.color: Commons.Color.popups.background
 
     Text {
       id: unreadText
       visible: unreadBadge.count > 0
       anchors.centerIn: parent
       text: unreadBadge.count > 99 ? "99+" : unreadBadge.count
-      color: Color.popups.background
+      color: Commons.Color.popups.background
       font.family: Style.font.family
       font.pixelSize: Math.round(parent.height * 0.68)
       font.bold: true

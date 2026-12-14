@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 // The dock's settings GUI: an Items tab (list on the left, editor on the
@@ -59,13 +60,13 @@ Item {
   readonly property var selItem: (selIndex >= 0 && selIndex < items.length) ? items[selIndex] : null
   readonly property bool selIsSpacer: Util.isPlainObject(selItem) && selItem.spacer === true
 
-  readonly property color fg: Color.popups.text
-  readonly property color dim: Util.alpha(Color.popups.text, 0.6)
+  readonly property color fg: Commons.Color.popups.text
+  readonly property color dim: Util.alpha(Commons.Color.popups.text, 0.6)
   // PanelSlider takes its colors from a bar object; hand it one shaped
   // like the popup surface it sits on.
   readonly property QtObject sliderBar: QtObject {
-    property color foreground: Color.popups.text
-    property color background: Color.popups.background
+    property color foreground: Commons.Color.popups.text
+    property color background: Commons.Color.popups.background
   }
 
   onItemsChanged: {
@@ -441,7 +442,7 @@ Item {
 
   component SLabel: Text {
     textFormat: Text.PlainText
-    color: Util.alpha(Color.popups.text, 0.6)
+    color: Util.alpha(Commons.Color.popups.text, 0.6)
     font.family: Style.font.family
     font.pixelSize: Style.font.caption
     font.bold: true
@@ -450,27 +451,27 @@ Item {
 
   component SText: Text {
     textFormat: Text.PlainText
-    color: Color.popups.text
+    color: Commons.Color.popups.text
     font.family: Style.font.family
     font.pixelSize: Style.font.bodySmall
   }
 
   component SField: TextField {
     signal escaped()
-    foreground: Color.popups.text
+    foreground: Commons.Color.popups.text
     font.pixelSize: Style.font.bodySmall
     Keys.onEscapePressed: escaped()
   }
 
   component SButton: Button {
-    foreground: Color.popups.text
+    foreground: Commons.Color.popups.text
     bordered: true
     fontSize: Style.font.bodySmall
     iconSize: Style.font.body
   }
 
   component SGroup: ButtonGroup {
-    foreground: Color.popups.text
+    foreground: Commons.Color.popups.text
     background: "transparent"
     fontSize: Style.font.bodySmall
     focusable: false
@@ -510,7 +511,7 @@ Item {
         width: parent.width
         textFormat: Text.PlainText
         text: srow.label
-        color: Color.popups.text
+        color: Commons.Color.popups.text
         font.family: Style.font.family
         font.pixelSize: Style.font.bodySmall
         elide: Text.ElideRight
@@ -520,7 +521,7 @@ Item {
         width: parent.width
         textFormat: Text.PlainText
         text: srow.readout
-        color: Util.alpha(Color.popups.text, 0.5)
+        color: Util.alpha(Commons.Color.popups.text, 0.5)
         font.family: Style.font.family
         font.pixelSize: Style.font.caption
         elide: Text.ElideRight
@@ -542,7 +543,7 @@ Item {
       enabled: srow.resettable
       iconText: "󰑓"
       tooltipText: "Back to default"
-      foreground: Util.alpha(Color.popups.text, 0.7)
+      foreground: Util.alpha(Commons.Color.popups.text, 0.7)
       iconSize: Style.font.bodySmall
       horizontalPadding: Style.spacing.sm
       verticalPadding: Style.spacing.xs
@@ -552,7 +553,7 @@ Item {
 
   component SSection: Text {
     textFormat: Text.PlainText
-    color: Color.accent
+    color: Commons.Color.accent
     font.family: Style.font.family
     font.pixelSize: Style.font.caption
     font.bold: true
@@ -582,7 +583,7 @@ Item {
     // handlers can do for us.
     Rectangle {
       anchors.fill: parent
-      color: Util.alpha(Color.background, 0.55)
+      color: Util.alpha(Commons.Color.background, 0.55)
       TapHandler {
         onTapped: function(eventPoint) {
           var p = card.mapFromItem(null, eventPoint.scenePosition.x, eventPoint.scenePosition.y)
@@ -612,8 +613,8 @@ Item {
       width: Math.min(Style.space(780), panel.width - Style.space(40) - (dock.vertical ? dock.windowCross : 0))
       height: Math.min(Style.space(560), panel.height - Style.space(40) - (dock.vertical ? 0 : dock.windowCross))
       radius: Style.cornerRadius
-      color: Util.alpha(Color.popups.background, 0.99)
-      borderSpec: Border.surfaceSpec("popups", "border", Color.popups.border, Math.max(1, Style.space(2)))
+      color: Util.alpha(Commons.Color.popups.background, 0.99)
+      borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Math.max(1, Style.space(2)))
 
       readonly property int pad: Style.spacing.panelPadding
       readonly property int headerH: Math.round(Style.spacing.controlHeight + Style.spacing.lg * 2)
@@ -660,7 +661,7 @@ Item {
           anchors.verticalCenter: parent.verticalCenter
           iconText: "󰅖"
           tooltipText: "Close (Esc)"
-          foreground: Color.popups.text
+          foreground: Commons.Color.popups.text
           onClicked: root.close()
         }
       }
@@ -669,7 +670,7 @@ Item {
         visible: root.picker === ""
         x: card.pad; y: header.height
         width: card.width - card.pad * 2; height: 1
-        color: Util.alpha(Color.popups.text, 0.12)
+        color: Util.alpha(Commons.Color.popups.text, 0.12)
       }
 
       // ------------------------------------------------------- item list
@@ -703,8 +704,8 @@ Item {
             height: isSpacer ? Math.round(Style.spacing.controlHeight * 0.8)
                              : Math.round(Style.spacing.controlHeight + Style.spacing.sm * 2)
             radius: Math.max(2, Math.round(Style.cornerRadius / 2))
-            color: sel ? Style.selectedFillFor(Color.popups.text, Color.accent)
-                 : rowHover.hovered ? Style.hoverFillFor(Color.popups.text, Color.accent) : "transparent"
+            color: sel ? Style.selectedFillFor(Commons.Color.popups.text, Commons.Color.accent)
+                 : rowHover.hovered ? Style.hoverFillFor(Commons.Color.popups.text, Commons.Color.accent) : "transparent"
 
             // A divider reads as one in the list too.
             Rectangle {
@@ -713,7 +714,7 @@ Item {
               x: Style.spacing.lg
               width: parent.width - Style.spacing.lg * 2
               height: 1
-              color: Util.alpha(Color.popups.text, listRow.sel ? 0.6 : 0.25)
+              color: Util.alpha(Commons.Color.popups.text, listRow.sel ? 0.6 : 0.25)
             }
 
             Item {
@@ -726,7 +727,7 @@ Item {
                 visible: listRow.glyph !== ""
                 anchors.centerIn: parent
                 text: listRow.glyph
-                color: listRow.sel ? Color.accent : Color.popups.text
+                color: listRow.sel ? Commons.Color.accent : Commons.Color.popups.text
                 font.family: Style.font.family
                 font.pixelSize: Style.font.title
               }
@@ -748,7 +749,7 @@ Item {
               width: parent.width - x - Style.spacing.md
               text: root.itemTitle(listRow.modelData)
               elide: Text.ElideRight
-              color: listRow.sel ? Color.accent : Color.popups.text
+              color: listRow.sel ? Commons.Color.accent : Commons.Color.popups.text
             }
             HoverHandler { id: rowHover; cursorShape: Qt.PointingHandCursor }
             TapHandler {
@@ -783,7 +784,7 @@ Item {
         visible: listPane.visible
         x: card.pad + card.listW + Style.spacing.lg; y: listPane.y
         width: 1; height: listPane.height
-        color: Util.alpha(Color.popups.text, 0.12)
+        color: Util.alpha(Commons.Color.popups.text, 0.12)
       }
 
       // ------------------------------------------------------ editor pane
@@ -825,7 +826,7 @@ Item {
             width: formBar.hot ? 7 : 3
             height: formBar.thumbH
             radius: width / 2
-            color: Util.alpha(Color.popups.text, formBar.hot ? 0.55 : 0.3)
+            color: Util.alpha(Commons.Color.popups.text, formBar.hot ? 0.55 : 0.3)
             Behavior on width { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
             Behavior on color { ColorAnimation { duration: 120 } }
           }
@@ -935,9 +936,9 @@ Item {
               width: parent.width
               height: Style.spacing.controlHeight + Style.spacing.xs * 2
               radius: Style.cornerRadius
-              color: Style.controlFill(false, appHover.hovered, Color.popups.text, Color.accent)
+              color: Style.controlFill(false, appHover.hovered, Commons.Color.popups.text, Commons.Color.accent)
               border.width: 1
-              border.color: Util.alpha(Color.popups.text, appHover.hovered ? 0.4 : 0.2)
+              border.color: Util.alpha(Commons.Color.popups.text, appHover.hovered ? 0.4 : 0.2)
               Image {
                 id: appChooserIcon
                 x: Style.spacing.lg
@@ -956,7 +957,7 @@ Item {
                 elide: Text.ElideRight
                 text: itemForm.entry ? String(itemForm.entry.name || root.buf.desktop)
                     : root.buf.desktop ? String(root.buf.desktop) : "Choose an app…"
-                color: root.buf.desktop ? Color.popups.text : root.dim
+                color: root.buf.desktop ? Commons.Color.popups.text : root.dim
               }
               SText {
                 id: chevron
@@ -1055,7 +1056,7 @@ Item {
               Text {
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.buf.glyph !== undefined ? String(root.buf.glyph) : ""
-                color: Color.popups.text
+                color: Commons.Color.popups.text
                 font.family: Style.font.family
                 font.pixelSize: Style.font.displayLarge
               }
@@ -1351,7 +1352,7 @@ Item {
                   visible: ctl.m.type === "bool"
                   anchors.verticalCenter: parent.verticalCenter
                   checked: ctl.m.type === "bool" && ctl.effective === true
-                  foreground: Color.popups.text
+                  foreground: Commons.Color.popups.text
                   onToggled: {
                     var v = !(ctl.effective === true)
                     root.setDock(ctl.m.key, v === ctl.m.dflt ? null : v)
@@ -1395,7 +1396,7 @@ Item {
         visible: root.picker === ""
         x: card.pad; y: card.height - card.footerH
         width: card.width - card.pad * 2; height: 1
-        color: Util.alpha(Color.popups.text, 0.12)
+        color: Util.alpha(Commons.Color.popups.text, 0.12)
       }
 
       Item {
@@ -1409,7 +1410,7 @@ Item {
           anchors.verticalCenter: parent.verticalCenter
           width: parent.width - footerButtons.width - Style.spacing.xl
           elide: Text.ElideRight
-          color: root.errorText !== "" ? Color.urgent : root.dim
+          color: root.errorText !== "" ? Commons.Color.urgent : root.dim
           text: root.errorText !== "" ? root.errorText
               : root.lastRemoved ? "Removed “" + root.lastRemoved.title + "”."
               : root.dockPage ? "Changes apply straight away."
@@ -1463,7 +1464,7 @@ Item {
           width: Math.max(0, pickerBack.x - x - Style.spacing.lg)
           elide: Text.ElideRight
           font.bold: false
-          color: root.glyphHint !== "" ? Color.accent : root.dim
+          color: root.glyphHint !== "" ? Commons.Color.accent : root.dim
           text: root.picker === "entries"
               ? (root.appView.length === root.appEntries.length ? root.appEntries.length + " apps"
                  : root.appView.length + " of " + root.appEntries.length)
@@ -1514,7 +1515,7 @@ Item {
             width: ListView.view ? ListView.view.width : 0
             height: Math.round(Style.spacing.controlHeight + Style.spacing.sm * 2)
             radius: Math.max(2, Math.round(Style.cornerRadius / 2))
-            color: hot ? Style.hoverFillFor(Color.popups.text, Color.accent) : "transparent"
+            color: hot ? Style.hoverFillFor(Commons.Color.popups.text, Commons.Color.accent) : "transparent"
             Image {
               id: entryIcon
               x: Style.spacing.md
@@ -1530,7 +1531,7 @@ Item {
               x: entryIcon.x + entryIcon.width + Style.spacing.lg
               anchors.verticalCenter: parent.verticalCenter
               text: String(appRow.modelData.name || appRow.modelData.id)
-              color: appRow.hot ? Color.accent : Color.popups.text
+              color: appRow.hot ? Commons.Color.accent : Commons.Color.popups.text
             }
             SText {
               x: entryName.x + entryName.implicitWidth + Style.spacing.lg
@@ -1606,14 +1607,14 @@ Item {
             readonly property bool hot: glyphHover.hovered || (cell.index === 0 && root.glyphQuery !== "")
             width: Style.space(42); height: Style.space(42)
             radius: Math.max(2, Math.round(Style.cornerRadius / 2))
-            color: cell.hot ? Style.hoverFillFor(Color.popups.text, Color.accent)
-                 : cell.current ? Style.selectedFillFor(Color.popups.text, Color.accent) : "transparent"
+            color: cell.hot ? Style.hoverFillFor(Commons.Color.popups.text, Commons.Color.accent)
+                 : cell.current ? Style.selectedFillFor(Commons.Color.popups.text, Commons.Color.accent) : "transparent"
             border.width: 1
-            border.color: cell.current ? Color.accent : Util.alpha(Color.popups.text, cell.hot ? 0.4 : 0.12)
+            border.color: cell.current ? Commons.Color.accent : Util.alpha(Commons.Color.popups.text, cell.hot ? 0.4 : 0.12)
             Text {
               anchors.centerIn: parent
               text: String(cell.modelData.glyph || "")
-              color: cell.hot || cell.current ? Color.accent : Color.popups.text
+              color: cell.hot || cell.current ? Commons.Color.accent : Commons.Color.popups.text
               font.family: Style.font.family
               font.pixelSize: Style.font.title
             }

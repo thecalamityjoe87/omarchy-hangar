@@ -4,6 +4,7 @@ import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Hyprland
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 // Auto-hiding launcher dock. The window parks just past its screen edge
@@ -784,7 +785,7 @@ Item {
   // Glyph ink at rest: "text" (popup text color) or "accent". Under the
   // pointer a glyph always takes the accent, matching how a hovered control
   // lights up elsewhere in the shell.
-  readonly property color glyphColor: root.config.glyphColor === "accent" ? Color.accent : Color.popups.text
+  readonly property color glyphColor: root.config.glyphColor === "accent" ? Commons.Color.accent : Commons.Color.popups.text
 
   // Left unset the dock matches Hyprland's window rounding, like the rest of
   // the shell. Set it to round the card independently — worth doing when the
@@ -958,7 +959,7 @@ Item {
   readonly property bool glass: String(config.style || "") === "glass"
   readonly property real glassOpacity: fraction("glassOpacity", 0.35)
   readonly property color glassColor: {
-    var bg = Color.bar.background
+    var bg = Commons.Color.bar.background
     return Qt.rgba(bg.r, bg.g, bg.b, Math.min(bg.a, root.glassOpacity))
   }
 
@@ -1515,8 +1516,8 @@ Item {
   // Glass gets a thin light rim instead of the theme's border: the edge of
   // a clear pane catching the light.
   readonly property var dockBorder: !flag("border", true) ? Border.none()
-    : Border.surfaceSpec("popups", "border", Color.popups.border, Math.max(1, Style.space(2)))
-  readonly property var tipBorder: Border.surfaceSpec("tooltip", "border", Color.tooltip.border, Math.max(1, Style.space(1)))
+    : Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Math.max(1, Style.space(2)))
+  readonly property var tipBorder: Border.surfaceSpec("tooltip", "border", Commons.Color.tooltip.border, Math.max(1, Style.space(1)))
 
   // A cell's extent along the main axis.
   function cellSize(item) {
@@ -2628,7 +2629,7 @@ Item {
           // The popup surface, not the raw palette background: a theme that
           // tints its popups should tint the dock the same way.
           color: root.glass ? root.glassColor
-                            : Util.alpha(Color.popups.background, root.backgroundOpacity)
+                            : Util.alpha(Commons.Color.popups.background, root.backgroundOpacity)
           borderSpec: root.dockBorder
 
           opacity: dockWindow.shown ? 1 : 0
@@ -2705,14 +2706,14 @@ Item {
         // The tooltip picks up the card's rounding so the two read as one
         // component, capped since a small pill can't take a large radius.
         radius: Math.min(root.cardRadius, Math.round(root.labelHeight / 2))
-        color: Util.alpha(Color.background, 0.97)
+        color: Util.alpha(Commons.Color.background, 0.97)
         borderSpec: root.tipBorder
 
         Text {
           id: tipText
           anchors.centerIn: parent
           text: root.hoveredLabel
-          color: Color.tooltip.text
+          color: Commons.Color.tooltip.text
           font.family: Style.font.family
           font.pixelSize: Style.font.bodySmall
         }

@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 // The window stack: hover-dwell on a running icon opens a vertical run of
@@ -126,7 +127,7 @@ PopupWindow {
   readonly property real grow: 0.96 + 0.04 * card.opacity
 
   readonly property int pad: Style.spacing.sm
-  readonly property var stackBorder: Border.surfaceSpec("popups", "border", Color.popups.border, Math.max(1, Style.space(2)))
+  readonly property var stackBorder: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Math.max(1, Style.space(2)))
 
   readonly property int shotW: Style.space(230)
   readonly property int shotH: Math.round(shotW * 0.6)
@@ -178,7 +179,7 @@ PopupWindow {
     id: card
     anchors.fill: parent
     radius: Math.min(stack.dock.cardRadius, Style.cornerRadius)
-    color: Util.alpha(Color.popups.background, 0.97)
+    color: Util.alpha(Commons.Color.popups.background, 0.97)
     borderSpec: stack.stackBorder
 
     opacity: stack.shown ? 1 : 0
@@ -216,9 +217,9 @@ PopupWindow {
           width: stack.shotW + stack.pad * 2
           height: stack.rowH + stack.pad * 2
           radius: Math.max(2, Math.round(Style.cornerRadius / 2))
-          color: hot ? Util.alpha(Color.accent, 0.10) : "transparent"
+          color: hot ? Util.alpha(Commons.Color.accent, 0.10) : "transparent"
           border.width: 1
-          border.color: hot ? Color.accent : Util.alpha(Color.popups.text, 0.2)
+          border.color: hot ? Commons.Color.accent : Util.alpha(Commons.Color.popups.text, 0.2)
 
           Rectangle {
             id: shotFrame
@@ -226,9 +227,9 @@ PopupWindow {
             y: stack.pad
             width: stack.shotW
             height: stack.shotH
-            color: Util.alpha(Color.background, 0.6)
+            color: Util.alpha(Commons.Color.background, 0.6)
             border.width: 1
-            border.color: Util.alpha(Color.popups.text, 0.12)
+            border.color: Util.alpha(Commons.Color.popups.text, 0.12)
             clip: true
 
             ScreencopyView {
@@ -266,7 +267,7 @@ PopupWindow {
             y: shotFrame.y + shotFrame.height + Style.spacing.md
             width: stack.shotW
             text: String(winRow.modelData.title || winRow.modelData.appId || "window")
-            color: winRow.hot ? Color.accent : Color.popups.text
+            color: winRow.hot ? Commons.Color.accent : Commons.Color.popups.text
             font.family: Style.font.family
             font.pixelSize: Style.font.bodySmall
             elide: Text.ElideRight
@@ -309,14 +310,14 @@ PopupWindow {
             // Half-out so the chip sits on the corner, not inside the shot.
             anchors.rightMargin: Math.round(-width * 0.5)
             anchors.topMargin: Math.round(-height * 0.5)
-            color: closeHover.hovered ? Color.accent : Util.alpha(Color.accent, 0.9)
+            color: closeHover.hovered ? Commons.Color.accent : Util.alpha(Commons.Color.accent, 0.9)
             border.width: 1
-            border.color: Color.popups.background
+            border.color: Commons.Color.popups.background
 
             Text {
               anchors.centerIn: parent
               text: "󰅖"
-              color: Color.popups.background
+              color: Commons.Color.popups.background
               font.family: Style.font.family
               font.pixelSize: Math.round(parent.width * 0.62)
             }
