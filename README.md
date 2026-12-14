@@ -12,8 +12,8 @@
 > `thecalamityjoe87.hangar` (it was `thecalamityjoe87.dock`, and before 2.5.0
 > `rdf.dock`, the original's id). The configurator is now
 > `omarchy-hangar-config` and the Hyprland file `hypr/hangar.lua`. If you
-> installed an earlier version, re-run `./install.sh` to move your settings,
-> links and the `hyprland.lua` require over, and change any IPC calls
+> installed an earlier version, run `./install.sh --migrate` to copy your
+> settings over and drop the old links and `hyprland.lua` require, and change any IPC calls
 > (`omarchy-shell thecalamityjoe87.dock …`, `ipc = "thecalamityjoe87.dock.apps"`)
 > to the new id.
 
@@ -100,8 +100,11 @@ cd ~/src/omarchy-hangar
 ./install.sh
 ```
 
-`install.sh` is idempotent, backs up anything real it displaces, and takes
-`--dry-run` if you want to see the plan first. It:
+`install.sh` is idempotent and takes `--dry-run` if you want to see the plan
+first. It only changes what Hangar owns on its own: links into this
+checkout, the `hypr.hangar` require it adds, and its own `shell.json` entry.
+A file or link that something else put in its way is left alone with a
+warning; `--force` moves it aside to a `.bak` file instead. It:
 
 | Step | Destination |
 |------|-------------|
@@ -120,6 +123,14 @@ costs the whole bar, not just this plugin.
 
 An existing dock entry is never overwritten; re-running the installer leaves
 your settings alone unless you pass `--replace-config`.
+
+Coming from the original dock (`rdf.dock`) or a Hangar older than 2.7.0
+(`thecalamityjoe87.dock`)? Nothing is carried over without asking: the
+installer tells you what it found, and `./install.sh --migrate` copies those
+settings to Hangar. An `rdf.dock` entry is copied, not moved, so a copy of
+the original dock installed alongside keeps its settings, links and
+`hypr.dock` import. Only an old require that this checkout itself installed
+is removed.
 
 The `pcall` on the Hyprland require is deliberate: if this checkout is
 deleted, the config degrades to "no blur behind the dock" rather than taking
@@ -338,6 +349,8 @@ Installed from a checkout:
 
 ```bash
 ./uninstall.sh                 # keeps your dock settings in shell.json
+                               # removes only Hangar's own links and its
+                               # hypr.hangar require; other docks' imports stay
 ./uninstall.sh --purge-config  # drops them too
 ```
 

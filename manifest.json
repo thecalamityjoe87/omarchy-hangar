@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "thecalamityjoe87.hangar",
   "name": "Hangar",
-  "version": "2.7.0",
+  "version": "2.7.1",
   "author": "thecalamityjoe87",
   "description": "macOS-style dock for the Omarchy shell: pinned launchers plus running apps, auto-hiding at the bottom edge. Based on Robin Fuller's omarchy-dock.",
   "kinds": [
