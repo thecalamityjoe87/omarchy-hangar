@@ -64,8 +64,13 @@ require() {
 # runs (the settings GUI fires one per change), so each one starts from the
 # entry the previous one saved.
 #
-# Only when no shell is running is shell.json written here directly, and
-# then atomically: a temp file swapped in once jq confirms it still parses
+# Only when the shell is known to be down is shell.json written here
+# directly. A failed ping does not prove that: omarchy-shell gives the same
+# failure for a shell that timed out, is still starting, or is busy. So the
+# state is "up" when the ping answers, "down" only when it fails and no
+# Quickshell process of this user exists at all, and "unknown" otherwise.
+# Unknown changes nothing. A direct write checks for a shell again just
+# before swapping the file in, and is atomic: a temp file swapped in once jq confirms it still parses
 # and holds the entry. The backup goes to a file of our own: shell.json.bak
 # is where omarchy-refresh-shell leaves the user's config when it resets to
 # stock, and overwriting that on the next dock tweak would lose it.
@@ -89,8 +94,27 @@ unlock() {
   fi
 }
 
-shell_running() {
-  command -v omarchy-shell >/dev/null 2>&1 && omarchy-shell shell ping >/dev/null 2>&1
+# True when any Quickshell process of this user exists, starting, busy or
+# hung included. Without pgrep nothing can be proven, so that counts too.
+shell_process_exists() {
+  command -v pgrep >/dev/null 2>&1 || return 0
+  pgrep -u "$UID" -x quickshell >/dev/null 2>&1 || pgrep -u "$UID" -x qs >/dev/null 2>&1
+}
+
+# up | down | unknown, as described above.
+shell_state() {
+  if command -v omarchy-shell >/dev/null 2>&1 &&
+    [[ $(omarchy-shell shell ping 2>/dev/null) == ok ]]; then
+    echo up
+  elif shell_process_exists; then
+    echo unknown
+  else
+    echo down
+  fi
+}
+
+err_unknown() {
+  err "The shell is running but not answering, so shell.json was left as it is. Try again in a moment."
 }
 
 current_entry() { jq -c "first($DOCK) // empty" "$CFG" 2>/dev/null; }
@@ -130,6 +154,12 @@ write_file_offline() {
     rm -f "$tmp"
     return 0
   fi
+  # A shell that started since the state was checked may be writing too.
+  if shell_process_exists; then
+    rm -f "$tmp"
+    err_unknown
+    return 1
+  fi
   cp "$CFG" "$CFG.hangar-bak"
   # mktemp creates 0600; keep whatever mode the real file had.
   chmod --reference="$CFG" "$tmp" 2>/dev/null
@@ -139,21 +169,29 @@ write_file_offline() {
 # Make sure Hangar has an entry. Call with the lock held.
 ensure_entry_locked() {
   [[ -n $(current_entry) ]] && return 0
-  if shell_running; then
-    local reply
-    reply=$(omarchy-shell shell enablePlugin "$PLUGIN_ID" '{}' 2>&1)
-    [[ $reply == ok ]] || { err "The shell could not enable Hangar ($reply)."; return 1; }
-    wait_for_file "first($DOCK) | .id" || { err "The shell did not save Hangar's entry in time."; return 1; }
-  else
-    write_file_offline '.plugins = ((.plugins // []) + [{"id": $id, "items": []}])' --arg id "$PLUGIN_ID" ||
-      { err "Could not add Hangar's entry to shell.json."; return 1; }
-  fi
+  local reply
+  case $(shell_state) in
+    up)
+      reply=$(omarchy-shell shell enablePlugin "$PLUGIN_ID" '{}' 2>&1)
+      [[ $reply == ok ]] || { err "The shell could not enable Hangar ($reply)."; return 1; }
+      wait_for_file "first($DOCK) | .id" || { err "The shell did not save Hangar's entry in time."; return 1; }
+      ;;
+    down)
+      write_file_offline '.plugins = ((.plugins // []) + [{"id": $id, "items": []}])' --arg id "$PLUGIN_ID" ||
+        { err "Could not add Hangar's entry to shell.json."; return 1; }
+      ;;
+    *) err_unknown; return 1 ;;
+  esac
 }
 
 # Store $1 as Hangar's complete entry. Call with the lock held.
 write_entry_locked() {
-  local entry=$1 reply
-  if shell_running; then
+  local entry=$1 reply state
+  state=$(shell_state)
+  if [[ $state == unknown ]]; then
+    err_unknown
+    return 1
+  elif [[ $state == up ]]; then
     if ! wait_for_dock_ipc; then
       err "Hangar is not loaded in the running shell, so it cannot save settings — nothing changed. Enable it with: omarchy plugin enable $PLUGIN_ID"
       return 1
@@ -1155,7 +1193,13 @@ cmd_remove_entry() {
     unlock
     return 0
   fi
-  if shell_running; then
+  local state
+  state=$(shell_state)
+  if [[ $state == unknown ]]; then
+    unlock
+    err_unknown
+    exit 1
+  elif [[ $state == up ]]; then
     reply=$(omarchy-shell shell setPluginEnabled "$PLUGIN_ID" false 2>&1)
     if [[ $reply != ok ]] || ! wait_for_file "[$DOCK] | length == 0"; then
       unlock
@@ -1169,10 +1213,15 @@ cmd_remove_entry() {
   echo "removed: $PLUGIN_ID"
 }
 
+if [[ ${1:-} == shell-state ]]; then
+  shell_state
+  exit 0
+fi
+
 if [[ $# -gt 0 ]]; then
   require jq
   # A running shell writes the file itself when the entry is created.
-  [[ -f $CFG ]] || shell_running || die "No shell.json at $CFG"
+  [[ -f $CFG ]] || [[ $(shell_state) == up ]] || die "No shell.json at $CFG"
   case $1 in
     pin)      shift; cmd_pin "${1:-}" "${2:-}" ;;
     unpin)    shift; cmd_unpin "${1:-}" ;;
@@ -1193,6 +1242,7 @@ omarchy-hangar-config add <json> [index]   add an item
 omarchy-hangar-config set <key> <json>     dock-level setting; null unsets
 omarchy-hangar-config replace-entry <json> replace Hangar's whole entry (installer)
 omarchy-hangar-config remove-entry         remove Hangar's entry (uninstaller)
+omarchy-hangar-config shell-state          up, down or unknown (installer)
 EOF
       ;;
     *) die "unknown command: $1 (see --help)" ;;
@@ -1204,7 +1254,7 @@ fi
 
 require gum
 require jq
-[[ -f $CFG ]] || shell_running || die "No shell.json at $CFG"
+[[ -f $CFG ]] || [[ $(shell_state) == up ]] || die "No shell.json at $CFG"
 
 # Create the plugin entry if it isn't registered yet, so this works on a
 # fresh setup and not only on one where the dock is already configured.

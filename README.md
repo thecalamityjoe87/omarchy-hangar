@@ -156,8 +156,13 @@ overwrite a change the shell made at the same moment, or the other way
 round. The configurator waits until the shell has written each change, and
 a lock makes its own runs take turns.
 
-Only when no shell is running does the configurator write `shell.json`
-itself: atomically, through a temp file swapped in once `jq` confirms the
+A failed ping is not taken to mean the shell is gone: `omarchy-shell`
+fails the same way for a shell that is starting, busy or timed out. So the
+configurator writes `shell.json` itself only when the shell is known to be
+down, meaning the ping fails *and* no Quickshell process of yours exists,
+checked again just before the file is swapped in. If a shell is running but
+not answering, nothing is written; try again in a moment. A direct write
+is atomic, through a temp file swapped in once `jq` confirms the
 result still parses and still holds the entry, with the previous file kept
 as `shell.json.hangar-bak`. Hangar must be enabled for the shell to save
 its settings; if it isn't, the configurator says so and changes nothing.

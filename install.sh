@@ -214,8 +214,14 @@ fi
 
 info "Seeding the dock entry in shell.json"
 CONFIGURATOR="$REPO/bin/omarchy-hangar-config"
+# up, down or unknown: a shell that is running but not answering is
+# unknown, and then shell.json is not touched at all.
+SHELL_STATE=$("$CONFIGURATOR" shell-state)
 SHELL_UP=false
-command -v omarchy-shell >/dev/null 2>&1 && omarchy-shell shell ping >/dev/null 2>&1 && SHELL_UP=true
+[[ $SHELL_STATE == up ]] && SHELL_UP=true
+if [[ $SHELL_STATE == unknown ]] && ! $DRY_RUN; then
+  die "the shell is running but not answering, so shell.json was left as it is. Run ./install.sh again in a moment."
+fi
 
 CREATED_CFG=false
 if [[ ! -f $CFG ]]; then
@@ -225,6 +231,8 @@ if [[ ! -f $CFG ]]; then
   elif $SHELL_UP; then
     : # the shell writes the file itself when it creates Hangar's entry
   else
+    # Known down (unknown stopped above), and a new file cannot race a
+    # writer that would have had to create it first.
     mkdir -p "$(dirname -- "$CFG")"
     if [[ -f "$OMARCHY_PATH/config/omarchy/shell.json" ]]; then
       cp "$OMARCHY_PATH/config/omarchy/shell.json" "$CFG"
