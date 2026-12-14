@@ -205,18 +205,26 @@ fi
 
 # --------------------------------------------------------------- shell.json
 #
-# shell.json belongs to the whole shell, not just the dock, so it is merged
-# rather than linked. The write is staged in a temp file and only swapped in
-# once jq confirms the result still parses and still holds a dock entry: a
-# broken shell.json costs the entire bar, not just this plugin.
+# shell.json belongs to the whole shell, so Hangar's entry is never written
+# into it here. bin/omarchy-hangar-config replace-entry does it: while the
+# shell runs, through the shell's own settings writer (it creates the entry
+# with enablePlugin and saves it with the dock's saveEntry IPC, which calls
+# updateEntryInline), so the shell stays the file's only writer. With no
+# shell running it writes the file atomically itself.
 
 info "Seeding the dock entry in shell.json"
+CONFIGURATOR="$REPO/bin/omarchy-hangar-config"
+SHELL_UP=false
+command -v omarchy-shell >/dev/null 2>&1 && omarchy-shell shell ping >/dev/null 2>&1 && SHELL_UP=true
+
 CREATED_CFG=false
 if [[ ! -f $CFG ]]; then
+  CREATED_CFG=true
   if $DRY_RUN; then
-    printf '   would create %s from Omarchy defaults\n' "$CFG"
+    printf '   would create %s\n' "$CFG"
+  elif $SHELL_UP; then
+    : # the shell writes the file itself when it creates Hangar's entry
   else
-    CREATED_CFG=true
     mkdir -p "$(dirname -- "$CFG")"
     if [[ -f "$OMARCHY_PATH/config/omarchy/shell.json" ]]; then
       cp "$OMARCHY_PATH/config/omarchy/shell.json" "$CFG"
@@ -227,10 +235,22 @@ if [[ ! -f $CFG ]]; then
   fi
 fi
 
-# Settings from an older id are carried over only with --migrate. They are
-# copied, not moved: rdf.dock is Robin Fuller's original plugin and may still
-# be installed on its own. The thecalamityjoe87.dock entry, Hangar's own
-# former id, is dropped once copied unless a plugin by that id is installed.
+# The shell has to know the plugin before its entry is written.
+if $SHELL_UP && ! $DRY_RUN; then
+  omarchy-shell -q shell rescanPlugins || true
+fi
+
+# Store $1 as Hangar's whole entry, backing shell.json up first.
+save_entry() {
+  [[ -f $CFG ]] && ! $CREATED_CFG && backup_once "$CFG"
+  "$CONFIGURATOR" replace-entry "$1" >/dev/null
+}
+
+backup_note() { $CREATED_CFG || printf ' (backup: shell.json.bak.%s)' "$STAMP"; }
+
+# Settings from an older id are carried over only with --migrate, and are
+# copied, not moved: rdf.dock is Robin Fuller's original plugin and may
+# still be installed on its own, and an old entry left behind is harmless.
 OLD_ID=""
 for id in thecalamityjoe87.dock rdf.dock; do
   if [[ -f $CFG ]] && jq -e --arg old "$id" '.plugins[]? | select(.id==$old)' "$CFG" >/dev/null 2>&1; then
@@ -240,71 +260,29 @@ for id in thecalamityjoe87.dock rdf.dock; do
 done
 HAS_ENTRY=false
 [[ -f $CFG ]] && jq -e '.plugins[]? | select(.id=="thecalamityjoe87.hangar")' "$CFG" >/dev/null 2>&1 && HAS_ENTRY=true
-MIGRATED=false
 
 if [[ -n $OLD_ID ]] && ! $HAS_ENTRY && $MIGRATE; then
-  drop=false
-  [[ $OLD_ID == thecalamityjoe87.dock && ! -e "$HOME/.config/omarchy/plugins/thecalamityjoe87.dock" ]] && drop=true
   if $DRY_RUN; then
     printf '   would copy the %s entry in shell.json to thecalamityjoe87.hangar\n' "$OLD_ID"
-    MIGRATED=true
+  elif save_entry "$(jq -c --arg old "$OLD_ID" 'first(.plugins[] | select(.id == $old))' "$CFG")"; then
+    ok "copied your $OLD_ID settings to thecalamityjoe87.hangar$(backup_note)"
   else
-    tmp=$(mktemp "$CFG.XXXXXX") || die "could not stage a shell.json update."
-    if jq --arg old "$OLD_ID" --argjson drop "$drop" '
-        (.plugins | map(select(.id == $old)) | first | .id = "thecalamityjoe87.hangar") as $new
-        | .plugins = ((if $drop then .plugins | map(select(.id != $old)) else .plugins end) + [$new])' \
-      "$CFG" >"$tmp" 2>/dev/null &&
-      jq -e '.plugins[] | select(.id=="thecalamityjoe87.hangar")' "$tmp" >/dev/null 2>&1; then
-      backup_once "$CFG"
-      mv "$tmp" "$CFG"
-      MIGRATED=true
-      ok "copied your $OLD_ID settings to thecalamityjoe87.hangar (backup: shell.json.bak.$STAMP)"
-    else
-      rm -f "$tmp"
-      warn "could not copy the $OLD_ID settings — shell.json is unchanged."
-    fi
+    warn "could not copy the $OLD_ID settings — Hangar's entry is unchanged."
   fi
-fi
-
-seed_config() {
-  local tmp
-  tmp=$(mktemp "$CFG.XXXXXX") || die "could not stage a shell.json update."
-
-  if ! jq --slurpfile dock "$REPO/config/shell.dock.json" \
-    '.plugins = ((.plugins // []) | map(select(.id != "thecalamityjoe87.hangar")) + $dock)' \
-    "$CFG" >"$tmp" 2>/dev/null; then
-    rm -f "$tmp"
-    die "failed to merge the dock entry — shell.json is unchanged."
-  fi
-
-  if ! jq -e '.plugins[] | select(.id=="thecalamityjoe87.hangar") | .id' "$tmp" >/dev/null 2>&1; then
-    rm -f "$tmp"
-    die "merge dropped the dock entry — shell.json is unchanged."
-  fi
-
-  # Nothing to preserve when this run created the file a moment ago.
-  $CREATED_CFG || backup_once "$CFG"
-  mv "$tmp" "$CFG"
-}
-
-backup_note() { $CREATED_CFG || printf ' (backup: shell.json.bak.%s)' "$STAMP"; }
-
-if $MIGRATED; then
-  :
 elif [[ -n $OLD_ID ]] && ! $HAS_ENTRY && ! $REPLACE_CONFIG; then
   warn "shell.json has settings under $OLD_ID. Re-run with --migrate to copy them to Hangar, or with --replace-config to start from defaults."
+elif $HAS_ENTRY && ! $REPLACE_CONFIG; then
+  ok "kept your existing dock entry (pass --replace-config to reset it to defaults)"
 elif $DRY_RUN; then
-  printf '   would seed or keep the thecalamityjoe87.hangar entry in shell.json\n'
-elif jq -e '.plugins[]? | select(.id=="thecalamityjoe87.hangar")' "$CFG" >/dev/null 2>&1; then
-  if $REPLACE_CONFIG; then
-    seed_config
+  printf '   would seed the thecalamityjoe87.hangar entry in shell.json with defaults\n'
+elif save_entry "$(jq -c . "$REPO/config/shell.dock.json")"; then
+  if $HAS_ENTRY; then
     ok "replaced the dock entry with this repo's defaults$(backup_note)"
   else
-    ok "kept your existing dock entry (pass --replace-config to reset it to defaults)"
+    ok "seeded the default dock entry$(backup_note)"
   fi
 else
-  seed_config
-  ok "seeded the default dock entry$(backup_note)"
+  die "could not write Hangar's entry — see the message above."
 fi
 
 # ------------------------------------------------------------------- reload

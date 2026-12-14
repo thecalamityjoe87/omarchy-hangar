@@ -19,6 +19,7 @@
 set -uo pipefail
 
 CFG="$HOME/.config/omarchy/shell.json"
+PLUGIN_ID="thecalamityjoe87.hangar"
 DOCK='(.plugins[] | select(.id=="thecalamityjoe87.hangar"))'
 OMARCHY_PATH="${OMARCHY_PATH:-/usr/share/omarchy}"
 
@@ -46,57 +47,163 @@ require() {
   command -v "$1" >/dev/null 2>&1 || die "$1 is required but not installed."
 }
 
-# Write a mutated config atomically, but only if the result is still valid
-# JSON that keeps the dock entry intact. A broken shell.json costs you the
-# whole bar, not just the dock. Extra arguments are passed to jq, for
-# callers that need --arg/--argjson bindings in the expression.
+# ------------------------------------------------------------------ writing
 #
-# Writes are serialized with a lock: the settings GUI fires one subprocess
-# per change, and two read-modify-writes racing each other would silently
-# drop one of them. The backup goes to a file of our own — shell.json.bak
-# is where omarchy-refresh-shell leaves the user's config when it resets
-# to stock, and overwriting that on the next dock tweak would lose it.
+# shell.json belongs to the whole shell, so while the shell runs it is the
+# only process that writes it. Every change here is worked out as Hangar's
+# complete new entry and handed to the shell (the dock's saveEntry IPC),
+# which stores it with its own settings writer, updateEntryInline, the same
+# one its built-in panels use: the shell updates its in-memory config and
+# writes the whole file itself. Creating and removing the entry go through
+# the shell's enablePlugin / setPluginEnabled IPC the same way. So a dock
+# edit can never replace the file with a copy that is missing a change the
+# shell made meanwhile, nor the other way round.
+#
+# The shell writes asynchronously, so each call waits until the file holds
+# the result before returning. A lock serializes this configurator's own
+# runs (the settings GUI fires one per change), so each one starts from the
+# entry the previous one saved.
+#
+# Only when no shell is running is shell.json written here directly, and
+# then atomically: a temp file swapped in once jq confirms it still parses
+# and holds the entry. The backup goes to a file of our own: shell.json.bak
+# is where omarchy-refresh-shell leaves the user's config when it resets to
+# stock, and overwriting that on the next dock tweak would lose it.
 LOCK="${XDG_RUNTIME_DIR:-/tmp}/omarchy-hangar-config.lock"
+lockfd=""
 
-apply() {
-  local expr=$1 tmp
-  shift
+lock() {
   exec {lockfd}>"$LOCK" || return 1
-  if ! flock -w 5 "$lockfd"; then
+  if ! flock -w 10 "$lockfd"; then
     exec {lockfd}>&-
+    lockfd=""
     err "Another dock update is stuck — nothing changed."
     return 1
   fi
+}
 
-  tmp=$(mktemp "$CFG.XXXXXX") || { exec {lockfd}>&-; return 1; }
-
-  if ! jq "$@" "$DOCK |= ($expr)" "$CFG" >"$tmp" 2>/dev/null; then
-    rm -f "$tmp"
+unlock() {
+  if [[ -n $lockfd ]]; then
     exec {lockfd}>&-
-    err "Update failed — nothing changed."
+    lockfd=""
+  fi
+}
+
+shell_running() {
+  command -v omarchy-shell >/dev/null 2>&1 && omarchy-shell shell ping >/dev/null 2>&1
+}
+
+current_entry() { jq -c "first($DOCK) // empty" "$CFG" 2>/dev/null; }
+
+# Wait (up to ~5 s) until jq test "$@" holds for shell.json.
+wait_for_file() {
+  local i
+  for ((i = 0; i < 50; i++)); do
+    jq -e "$@" "$CFG" >/dev/null 2>&1 && return 0
+    sleep 0.1
+  done
+  return 1
+}
+
+# The dock's IPC handler appears a moment after the plugin is enabled.
+wait_for_dock_ipc() {
+  local i
+  for ((i = 0; i < 50; i++)); do
+    [[ $(omarchy-shell "$PLUGIN_ID" ping 2>/dev/null) == ok ]] && return 0
+    sleep 0.1
+  done
+  return 1
+}
+
+# Offline only: run jq filter $1 (extra jq args after it) over shell.json
+# and swap the result in.
+write_file_offline() {
+  local filter=$1 tmp
+  shift
+  tmp=$(mktemp "$CFG.XXXXXX") || return 1
+  if ! jq "$@" "$filter" "$CFG" >"$tmp" 2>/dev/null ||
+    ! jq -e '.plugins | type == "array"' "$tmp" >/dev/null 2>&1; then
+    rm -f "$tmp"
     return 1
   fi
-
-  if ! jq -e "$DOCK | .id" "$tmp" >/dev/null 2>&1; then
-    rm -f "$tmp"
-    exec {lockfd}>&-
-    err "Update would have dropped the dock entry — nothing changed."
-    return 1
-  fi
-
-  # Skip no-op writes: every write makes the shell and every plugin
-  # watching shell.json reload for nothing.
   if cmp -s "$tmp" "$CFG"; then
     rm -f "$tmp"
-    exec {lockfd}>&-
     return 0
   fi
-
   cp "$CFG" "$CFG.hangar-bak"
   # mktemp creates 0600; keep whatever mode the real file had.
   chmod --reference="$CFG" "$tmp" 2>/dev/null
   mv "$tmp" "$CFG"
-  exec {lockfd}>&-
+}
+
+# Make sure Hangar has an entry. Call with the lock held.
+ensure_entry_locked() {
+  [[ -n $(current_entry) ]] && return 0
+  if shell_running; then
+    local reply
+    reply=$(omarchy-shell shell enablePlugin "$PLUGIN_ID" '{}' 2>&1)
+    [[ $reply == ok ]] || { err "The shell could not enable Hangar ($reply)."; return 1; }
+    wait_for_file "first($DOCK) | .id" || { err "The shell did not save Hangar's entry in time."; return 1; }
+  else
+    write_file_offline '.plugins = ((.plugins // []) + [{"id": $id, "items": []}])' --arg id "$PLUGIN_ID" ||
+      { err "Could not add Hangar's entry to shell.json."; return 1; }
+  fi
+}
+
+# Store $1 as Hangar's complete entry. Call with the lock held.
+write_entry_locked() {
+  local entry=$1 reply
+  if shell_running; then
+    if ! wait_for_dock_ipc; then
+      err "Hangar is not loaded in the running shell, so it cannot save settings — nothing changed. Enable it with: omarchy plugin enable $PLUGIN_ID"
+      return 1
+    fi
+    reply=$(omarchy-shell "$PLUGIN_ID" saveEntry "$entry" 2>&1)
+    case $reply in
+      ok) ;;
+      unchanged) return 0 ;;
+      *) err "The shell did not save the change ($reply) — nothing changed."; return 1 ;;
+    esac
+    wait_for_file --argjson want "$entry" "first($DOCK) == \$want" ||
+      { err "The shell did not finish writing shell.json in time."; return 1; }
+  else
+    write_file_offline "($DOCK) |= \$e" --argjson e "$entry" ||
+      { err "Update failed — nothing changed."; return 1; }
+  fi
+}
+
+# Apply jq expression $1 to Hangar's entry and save the result. Extra
+# arguments go to jq, for callers that need --arg/--argjson bindings.
+apply() {
+  local expr=$1 current next rc
+  shift
+  lock || return 1
+  current=$(current_entry)
+  if [[ -z $current ]]; then
+    unlock
+    err "Hangar has no entry in shell.json — nothing changed."
+    return 1
+  fi
+  if ! next=$(jq -c "$@" "first($DOCK) | ($expr)" "$CFG" 2>/dev/null) || [[ -z $next ]]; then
+    unlock
+    err "Update failed — nothing changed."
+    return 1
+  fi
+  if ! jq -e --arg id "$PLUGIN_ID" 'type == "object" and .id == $id' <<<"$next" >/dev/null 2>&1; then
+    unlock
+    err "Update would have dropped the dock entry — nothing changed."
+    return 1
+  fi
+  # Skip no-op writes: every write makes the shell and every plugin
+  # watching shell.json reload for nothing.
+  if jq -en --argjson a "$current" --argjson b "$next" '$a == $b' >/dev/null 2>&1; then
+    unlock
+    return 0
+  fi
+  write_entry_locked "$next"
+  rc=$?
+  unlock
+  return $rc
 }
 
 dock_field() { jq -r "$DOCK | $1" "$CFG" 2>/dev/null; }
@@ -1024,9 +1131,48 @@ cmd_set() {
   fi
 }
 
+# The whole entry at once, creating it if needed. install.sh seeds and
+# migrates settings through this, so it goes through the shell's writer too.
+cmd_replace_entry() {
+  local json=$1 entry
+  jq -e 'type == "object"' <<<"$json" >/dev/null 2>&1 || die "replace-entry: not a JSON object"
+  entry=$(jq -c --arg id "$PLUGIN_ID" '.id = $id' <<<"$json")
+  lock || exit 1
+  if ! ensure_entry_locked || ! write_entry_locked "$entry"; then
+    unlock
+    exit 1
+  fi
+  unlock
+  echo "replaced: $PLUGIN_ID"
+}
+
+# Drop the entry: through the shell's own disable while it runs (for a
+# third-party plugin that removes its record), directly otherwise.
+cmd_remove_entry() {
+  local reply
+  lock || exit 1
+  if [[ -z $(current_entry) ]]; then
+    unlock
+    return 0
+  fi
+  if shell_running; then
+    reply=$(omarchy-shell shell setPluginEnabled "$PLUGIN_ID" false 2>&1)
+    if [[ $reply != ok ]] || ! wait_for_file "[$DOCK] | length == 0"; then
+      unlock
+      die "The shell could not remove Hangar's entry ($reply)."
+    fi
+  elif ! write_file_offline '.plugins |= map(select(.id != $id))' --arg id "$PLUGIN_ID"; then
+    unlock
+    die "Could not remove Hangar's entry from shell.json."
+  fi
+  unlock
+  echo "removed: $PLUGIN_ID"
+}
+
 if [[ $# -gt 0 ]]; then
   require jq
-  [[ -f $CFG ]] || die "No shell.json at $CFG"
+  # A running shell writes the file itself when the entry is created.
+  [[ -f $CFG ]] || shell_running || die "No shell.json at $CFG"
   case $1 in
     pin)      shift; cmd_pin "${1:-}" "${2:-}" ;;
     unpin)    shift; cmd_unpin "${1:-}" ;;
@@ -1034,6 +1180,8 @@ if [[ $# -gt 0 ]]; then
     set-item) shift; cmd_set_item "${1:-}" "${2:-}" ;;
     add)      shift; cmd_add "${1:-}" "${2:-}" ;;
     set)      shift; cmd_set "${1:-}" "${2:-}" ;;
+    replace-entry) shift; cmd_replace_entry "${1:-}" ;;
+    remove-entry)  cmd_remove_entry ;;
     -h | --help)
       cat <<'EOF'
 omarchy-hangar-config             interactive configurator (gum TUI)
@@ -1043,6 +1191,8 @@ omarchy-hangar-config move <from> <to>     reorder items (0-based)
 omarchy-hangar-config set-item <i> <json>  replace an item wholesale
 omarchy-hangar-config add <json> [index]   add an item
 omarchy-hangar-config set <key> <json>     dock-level setting; null unsets
+omarchy-hangar-config replace-entry <json> replace Hangar's whole entry (installer)
+omarchy-hangar-config remove-entry         remove Hangar's entry (uninstaller)
 EOF
       ;;
     *) die "unknown command: $1 (see --help)" ;;
@@ -1054,19 +1204,14 @@ fi
 
 require gum
 require jq
-[[ -f $CFG ]] || die "No shell.json at $CFG"
+[[ -f $CFG ]] || shell_running || die "No shell.json at $CFG"
 
 # Create the plugin entry if it isn't registered yet, so this works on a
 # fresh setup and not only on one where the dock is already configured.
-if ! jq -e "$DOCK | .id" "$CFG" >/dev/null 2>&1; then
-  tmp=$(mktemp "$CFG.XXXXXX")
-  if jq '.plugins = ((.plugins // []) + [{"id":"thecalamityjoe87.hangar","items":[]}])' "$CFG" >"$tmp" 2>/dev/null; then
-    cp "$CFG" "$CFG.hangar-bak"
-    mv "$tmp" "$CFG"
-  else
-    rm -f "$tmp"
-    die "Could not register the dock plugin in shell.json"
-  fi
+if [[ -z $(current_entry) ]]; then
+  lock || exit 1
+  ensure_entry_locked || { unlock; die "Could not register the dock plugin in shell.json"; }
+  unlock
 fi
 
 while true; do

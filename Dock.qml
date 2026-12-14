@@ -1863,6 +1863,30 @@ Item {
 
     function show(): string { root.open(); return "ok" }
     function hide(): string { root.close(); return "ok" }
+
+    // How omarchy-hangar-config saves: it hands over the whole new entry and
+    // the shell's own settings writer (updateEntryInline, scoped to this
+    // plugin's id) puts it into the shell's config and writes shell.json,
+    // the same path the built-in panels use. The shell is then the only
+    // process writing that file while it runs, so a dock edit can't clobber
+    // a change the shell made, or the other way round.
+    //   ping       -> "ok" once this handler is up
+    //   saveEntry  -> "ok" | "unchanged" | "error: ..."
+    function ping(): string { return "ok" }
+    function saveEntry(entryJson: string): string {
+      var entry
+      try {
+        entry = JSON.parse(entryJson)
+      } catch (e) {
+        return "error: not valid JSON"
+      }
+      if (!Util.isPlainObject(entry)) return "error: not a JSON object"
+      if (!root.shell || typeof root.shell.updateEntryInline !== "function")
+        return "error: this shell has no settings writer"
+      entry.id = root.pluginId
+      if (root.shell.updateEntryInline(root.pluginId, entry)) return "ok"
+      return Object.keys(root.config).length ? "unchanged" : "error: no entry for " + root.pluginId
+    }
     function toggle(): string { if (root.revealed) root.close(); else root.open(); return "ok" }
     // Fire a dock slot without the pointer, so a keybinding can reach one.
     // Slots are 1-based and count spacers, matching the items[] order.

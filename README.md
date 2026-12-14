@@ -116,10 +116,8 @@ warning; `--force` moves it aside to a `.bak` file instead. It:
 
 Everything except `shell.json` is a symlink back into this checkout, so this
 repo stays the single source of truth — edit here, commit here. `shell.json`
-is shared with the rest of the shell, so the dock's entry is merged into it
-instead, staged through a temp file and only swapped in once `jq` confirms
-the result still parses and still contains the dock. A broken `shell.json`
-costs the whole bar, not just this plugin.
+is shared with the rest of the shell, so Hangar never writes its entry into
+it behind the shell's back; see [How settings are saved](#how-settings-are-saved).
 
 An existing dock entry is never overwritten; re-running the installer leaves
 your settings alone unless you pass `--replace-config`.
@@ -142,8 +140,27 @@ down the whole Hyprland config with a missing-module error.
 omarchy-hangar-config      # or right-click the dock
 ```
 
-The configurator writes straight into the dock's entry in `shell.json`, which
-the shell re-reads on save — changes show up immediately, no restart.
+Changes show up immediately, no restart.
+
+### How settings are saved
+
+Hangar's settings are its entry in `~/.config/omarchy/shell.json`, a file
+the whole shell shares. While the shell runs, it is the only thing that
+writes that file. The configurator, the settings window, right-click
+actions and `install.sh` all work out Hangar's complete new entry and hand
+it to the shell (`omarchy-shell thecalamityjoe87.hangar saveEntry`), which
+stores it with its own settings writer, `updateEntryInline`, the same one
+Omarchy's built-in panels use. Creating and removing the entry go through
+the shell's `enablePlugin` and `setPluginEnabled`. So a dock edit can never
+overwrite a change the shell made at the same moment, or the other way
+round. The configurator waits until the shell has written each change, and
+a lock makes its own runs take turns.
+
+Only when no shell is running does the configurator write `shell.json`
+itself: atomically, through a temp file swapped in once `jq` confirms the
+result still parses and still holds the entry, with the previous file kept
+as `shell.json.hangar-bak`. Hangar must be enabled for the shell to save
+its settings; if it isn't, the configurator says so and changes nothing.
 
 **Your dock contents are yours, not the repo's.** What ships in
 `config/shell.dock.json` is a neutral starting point (app launcher, browser,

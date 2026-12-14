@@ -79,22 +79,21 @@ if [[ -f $HYPRLAND_LUA ]] && grep -qE "$HANGAR_REQUIRE" "$HYPRLAND_LUA"; then
   fi
 fi
 
+# The entry goes through the configurator, which removes it with the
+# shell's own setPluginEnabled while the shell runs, so the shell stays the
+# only writer of shell.json; with no shell running it edits the file itself.
 if $PURGE_CONFIG && [[ -f $CFG ]]; then
-  tmp=$(mktemp "$CFG.XXXXXX")
-  if jq '.plugins = ((.plugins // []) | map(select(.id != "thecalamityjoe87.hangar")))' "$CFG" >"$tmp" 2>/dev/null &&
-    jq -e . "$tmp" >/dev/null 2>&1; then
-    cp "$CFG" "$CFG.bak.$STAMP"
-    mv "$tmp" "$CFG"
+  cp "$CFG" "$CFG.bak.$STAMP"
+  if "$REPO/bin/omarchy-hangar-config" remove-entry >/dev/null; then
     ok "removed the dock entry from shell.json (backup: shell.json.bak.$STAMP)"
   else
-    rm -f "$tmp"
-    warn "could not edit shell.json — left unchanged."
+    warn "could not remove the dock entry — shell.json left unchanged."
   fi
 elif [[ -f $CFG ]]; then
   ok "kept your dock settings in shell.json (pass --purge-config to drop them)"
 fi
 
-command -v omarchy-shell >/dev/null 2>&1 && omarchy-shell -q shell rescanPlugins
+command -v omarchy-shell >/dev/null 2>&1 && { omarchy-shell -q shell rescanPlugins || true; }
 if command -v hyprctl >/dev/null 2>&1 && [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
   hyprctl reload >/dev/null || true
 fi
