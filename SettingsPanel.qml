@@ -6,7 +6,7 @@ import qs.Commons
 import qs.Ui
 
 // The dock's settings GUI: an Items tab (list on the left, editor on the
-// right) and a Dock tab (dock-wide settings in sections). Follows the
+// right), and Appearance and Behavior tabs (dock-wide settings in sections). Follows the
 // emojis/clipboard overlay idiom — fullscreen scrim, centered card, exclusive
 // keyboard while open, Esc closes — and draws its controls with the shell's
 // own kit (ButtonGroup, ToggleSwitch, PanelSlider, TextField, Button), so it
@@ -30,6 +30,9 @@ Item {
   property bool opened: false
   property int selIndex: -1
   property bool dockPage: false
+  // Which dock tab is showing while dockPage: "appearance" or "behavior".
+  property string dockTab: "appearance"
+  onDockTabChanged: form.contentY = 0
   // "entries" or "glyphs" while a picker sheet is up, else "".
   property string picker: ""
   // What an app pick is for: "set" changes the selected item's app, "add"
@@ -640,11 +643,14 @@ Item {
 
         SGroup {
           anchors.centerIn: parent
-          options: [{ value: "items", label: "Items", icon: "󰕰" }, { value: "dock", label: "Dock", icon: "󱂩" }]
-          value: root.dockPage ? "dock" : "items"
+          options: [{ value: "items", label: "Items", icon: "󰕰" },
+                    { value: "appearance", label: "Appearance", icon: "󰏘" },
+                    { value: "behavior", label: "Behavior", icon: "󰘮" }]
+          value: root.dockPage ? root.dockTab : "items"
           onChanged: function(v) {
             root.flush()
-            root.dockPage = v === "dock"
+            root.dockPage = v !== "items"
+            if (v !== "items") root.dockTab = v
             keyCatcher.forceActiveFocus()
           }
         }
@@ -795,7 +801,7 @@ Item {
         boundsBehavior: Flickable.StopAtBounds
         onVisibleChanged: contentY = 0
 
-        // The scrollbar; the form is taller than the card on the Dock tab.
+        // The scrollbar; the form is taller than the card on the dock tabs.
         // A thin thumb that thickens under the pointer: drag it, or click
         // the track to jump there. Parented to the Flickable itself (not its
         // content) so it stays put, and it keeps its press — without
@@ -1177,22 +1183,7 @@ Item {
 
           readonly property int lw: Math.round(width * 0.36)
 
-          function rowVisible(when) {
-            var c = root.dock.config
-            if (when === "tiles") return root.dock.tiles
-            if (when === "flatTiles") return root.dock.tiles && root.dock.tileStyle === "flat"
-            if (when === "running") return root.dock.showRunning
-            if (when === "stacks") return root.dock.showStacks
-            if (when === "magnify") return root.dock.magnify
-            if (when === "labels") return root.dock.labels
-            if (when === "autoSize") return root.dock.autoSize
-            if (when === "glass") return root.dock.glass
-            if (when === "solid") return !root.dock.glass
-            return true
-          }
-
-          Repeater {
-            model: [
+          readonly property var appearanceRows: [
               { section: "POSITION" },
               { key: "edge", label: "Screen edge", type: "enum", dflt: "bottom",
                 options: [{ value: "bottom", label: "Bottom" }, { value: "top", label: "Top" },
@@ -1201,15 +1192,6 @@ Item {
                 options: [{ value: "start", label: "Start" }, { value: "center", label: "Center" }, { value: "end", label: "End" }] },
               { key: "fullWidth", label: "Stretch along the whole edge", type: "bool", dflt: false },
               { key: "edgeGap", label: "Gap from the edge", type: "num", from: 0, to: 32, unit: "px", dflt: null },
-
-              { section: "SHOW AND HIDE" },
-              { key: "intellihide", label: "Intellihide (hide only when a window overlaps)", type: "bool", dflt: false },
-              { key: "showWhenEmpty", label: "Stay up on empty workspaces", type: "bool", dflt: false },
-              { key: "hideOnLaunch", label: "Hide after opening something", type: "bool", dflt: true },
-              { key: "revealDelay", label: "Delay before showing", type: "num", from: 0, to: 600, step: 10, unit: "ms", dflt: 90 },
-              { key: "hideDelay", label: "Delay before hiding", type: "num", from: 0, to: 1500, step: 25, unit: "ms", dflt: 350 },
-              { key: "hotspotHeight", label: "Trigger strip thickness", type: "num", from: 1, to: 12, unit: "px", dflt: 2 },
-              { key: "hotspotFullWidth", label: "Trigger along the whole edge", type: "bool", dflt: false },
 
               { section: "BACKGROUND" },
               { key: "style", label: "Dock style", type: "enum", dflt: "solid",
@@ -1246,6 +1228,23 @@ Item {
               { key: "magnifyAmount", label: "Magnification", type: "pct", from: 10, to: 100, dflt: 0.6, when: "magnify" },
               { key: "magnifySpread", label: "Magnification spread", type: "num", from: 1, to: 6, step: 1, unit: "icons", dflt: 3, when: "magnify" },
 
+              { section: "INDICATORS" },
+              { key: "runningIndicator", label: "Running marker", type: "enum", dflt: "dot",
+                options: [{ value: "dot", label: "Dot" }, { value: "line", label: "Line" }, { value: "none", label: "None" }] },
+              { key: "indicatorAtEdge", label: "Running marker on the dock's edge", type: "bool", dflt: false },
+              { key: "unreadBadges", label: "Unread badges from apps", type: "bool", dflt: true }
+          ]
+
+          readonly property var behaviorRows: [
+              { section: "SHOW AND HIDE" },
+              { key: "intellihide", label: "Intellihide (hide only when a window overlaps)", type: "bool", dflt: false },
+              { key: "showWhenEmpty", label: "Stay up on empty workspaces", type: "bool", dflt: false },
+              { key: "hideOnLaunch", label: "Hide after opening something", type: "bool", dflt: true },
+              { key: "revealDelay", label: "Delay before showing", type: "num", from: 0, to: 600, step: 10, unit: "ms", dflt: 90 },
+              { key: "hideDelay", label: "Delay before hiding", type: "num", from: 0, to: 1500, step: 25, unit: "ms", dflt: 350 },
+              { key: "hotspotHeight", label: "Trigger strip thickness", type: "num", from: 1, to: 12, unit: "px", dflt: 2 },
+              { key: "hotspotFullWidth", label: "Trigger along the whole edge", type: "bool", dflt: false },
+
               { section: "CONTENTS" },
               { key: "showRunning", label: "Unpinned running apps", type: "bool", dflt: true },
               { key: "showAppGrid", label: "App grid at the start", type: "bool", dflt: false },
@@ -1260,23 +1259,35 @@ Item {
               { key: "stackSort", label: "Sort by", type: "enum", dflt: "added", when: "stacks",
                 options: [{ value: "added", label: "Added" }, { value: "modified", label: "Modified" }, { value: "name", label: "Name" }, { value: "kind", label: "Kind" }] },
 
-              { section: "RUNNING APPS" },
-              { key: "runningIndicator", label: "Running marker", type: "enum", dflt: "dot",
-                options: [{ value: "dot", label: "Dot" }, { value: "line", label: "Line" }, { value: "none", label: "None" }] },
-              { key: "indicatorAtEdge", label: "Running marker on the dock's edge", type: "bool", dflt: false },
-              { key: "unreadBadges", label: "Unread badges from apps", type: "bool", dflt: true },
+              { section: "WINDOWS" },
               { key: "clickToMinimize", label: "Click a focused app to minimize it", type: "bool", dflt: false },
-
-              { section: "WINDOW PREVIEWS" },
-              { key: "stackDelay", label: "Delay before showing", type: "num", from: 0, to: 1500, step: 25, unit: "ms", dflt: 300 },
-              { key: "stackIdleClose", label: "Close when not hovered after", type: "num", from: 0, to: 10000, step: 250, unit: "ms", dflt: 0 },
+              { key: "stackDelay", label: "Preview delay", type: "num", from: 0, to: 1500, step: 25, unit: "ms", dflt: 300 },
+              { key: "stackIdleClose", label: "Close previews when not hovered after", type: "num", from: 0, to: 10000, step: 250, unit: "ms", dflt: 0 },
               { key: "previewUnfocusedOnly", label: "Skip previews for the focused app", type: "bool", dflt: false },
               { key: "hoverActivate", label: "Focus a window by hovering its preview", type: "bool", dflt: false }
-            ]
+          ]
+
+          function rowVisible(when) {
+            var c = root.dock.config
+            if (when === "tiles") return root.dock.tiles
+            if (when === "flatTiles") return root.dock.tiles && root.dock.tileStyle === "flat"
+            if (when === "running") return root.dock.showRunning
+            if (when === "stacks") return root.dock.showStacks
+            if (when === "magnify") return root.dock.magnify
+            if (when === "labels") return root.dock.labels
+            if (when === "autoSize") return root.dock.autoSize
+            if (when === "glass") return root.dock.glass
+            if (when === "solid") return !root.dock.glass
+            return true
+          }
+
+          Repeater {
+            model: root.dockTab === "behavior" ? dockForm.behaviorRows : dockForm.appearanceRows
 
             delegate: Item {
               id: ctl
               required property var modelData
+              required property int index
               readonly property var m: modelData
               readonly property bool isSection: m.section !== undefined
               readonly property var raw: isSection ? undefined : root.dock.config[m.key]
@@ -1304,7 +1315,7 @@ Item {
                 id: sectionText
                 visible: ctl.isSection
                 text: ctl.isSection ? ctl.m.section : ""
-                topPadding: ctl.m.section === "POSITION" ? 0 : Style.spacing.xl
+                topPadding: ctl.index === 0 ? 0 : Style.spacing.xl
               }
 
               SRow {

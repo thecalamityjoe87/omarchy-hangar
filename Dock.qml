@@ -1999,12 +1999,16 @@ Item {
       return String(p.glyphView.length)
     }
 
-    // Switch the settings tab: "items" or "dock".
+    // Switch the settings tab: "items", "appearance" or "behavior"
+    // ("dock" still means appearance).
     function settingsTab(tab: string): string {
       var p = settingsLoader.item
       if (!p || !p.opened) return "not open"
+      var t = String(tab) === "dock" ? "appearance" : String(tab)
+      if (t !== "items" && t !== "appearance" && t !== "behavior") return "unknown tab"
       p.flush()
-      p.dockPage = String(tab) === "dock"
+      p.dockPage = t !== "items"
+      if (t !== "items") p.dockTab = t
       return "ok"
     }
 
