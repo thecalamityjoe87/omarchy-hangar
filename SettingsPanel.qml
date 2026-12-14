@@ -1231,8 +1231,7 @@ Item {
               { section: "INDICATORS" },
               { key: "runningIndicator", label: "Running marker", type: "enum", dflt: "dot",
                 options: [{ value: "dot", label: "Dot" }, { value: "line", label: "Line" }, { value: "none", label: "None" }] },
-              { key: "indicatorAtEdge", label: "Running marker on the dock's edge", type: "bool", dflt: false },
-              { key: "unreadBadges", label: "Unread badges from apps", type: "bool", dflt: true }
+              { key: "indicatorAtEdge", label: "Running marker on the dock's edge", type: "bool", dflt: false }
           ]
 
           readonly property var behaviorRows: [
@@ -1259,10 +1258,13 @@ Item {
               { key: "stackSort", label: "Sort by", type: "enum", dflt: "added", when: "stacks",
                 options: [{ value: "added", label: "Added" }, { value: "modified", label: "Modified" }, { value: "name", label: "Name" }, { value: "kind", label: "Kind" }] },
 
-              { section: "WINDOWS" },
+              { section: "APPS" },
+              { key: "unreadBadges", label: "Unread badges from apps", type: "bool", dflt: true },
               { key: "clickToMinimize", label: "Click a focused app to minimize it", type: "bool", dflt: false },
-              { key: "stackDelay", label: "Preview delay", type: "num", from: 0, to: 1500, step: 25, unit: "ms", dflt: 300 },
-              { key: "stackIdleClose", label: "Close previews when not hovered after", type: "num", from: 0, to: 10000, step: 250, unit: "ms", dflt: 0 },
+
+              { section: "WINDOW PREVIEWS" },
+              { key: "stackDelay", label: "Delay before showing", type: "num", from: 0, to: 1500, step: 25, unit: "ms", dflt: 300 },
+              { key: "stackIdleClose", label: "Close when not hovered after", type: "num", from: 0, to: 10000, step: 250, unit: "ms", dflt: 0 },
               { key: "previewUnfocusedOnly", label: "Skip previews for the focused app", type: "bool", dflt: false },
               { key: "hoverActivate", label: "Focus a window by hovering its preview", type: "bool", dflt: false }
           ]
