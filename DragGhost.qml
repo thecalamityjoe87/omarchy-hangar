@@ -230,6 +230,7 @@ PanelWindow {
     borderSpec: ghost.dock.tipBorder
 
     Text {
+      textFormat: Text.PlainText
       id: removeText
       anchors.centerIn: parent
       text: "Remove"

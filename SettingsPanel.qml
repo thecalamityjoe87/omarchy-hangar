@@ -724,6 +724,7 @@ Item {
               anchors.verticalCenter: parent.verticalCenter
               width: Style.space(22); height: Style.space(22)
               Text {
+                textFormat: Text.PlainText
                 visible: listRow.glyph !== ""
                 anchors.centerIn: parent
                 text: listRow.glyph
@@ -1054,6 +1055,7 @@ Item {
               anchors.verticalCenter: parent.verticalCenter
               spacing: Style.spacing.lg
               Text {
+                textFormat: Text.PlainText
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.buf.glyph !== undefined ? String(root.buf.glyph) : ""
                 color: Commons.Color.popups.text
@@ -1632,6 +1634,7 @@ Item {
             border.width: 1
             border.color: cell.current ? Commons.Color.accent : Util.alpha(Commons.Color.popups.text, cell.hot ? 0.4 : 0.12)
             Text {
+              textFormat: Text.PlainText
               anchors.centerIn: parent
               text: String(cell.modelData.glyph || "")
               color: cell.hot || cell.current ? Commons.Color.accent : Commons.Color.popups.text

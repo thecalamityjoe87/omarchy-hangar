@@ -263,6 +263,7 @@ PopupWindow {
           }
 
           Text {
+            textFormat: Text.PlainText
             x: stack.pad
             y: shotFrame.y + shotFrame.height + Style.spacing.md
             width: stack.shotW
@@ -315,6 +316,7 @@ PopupWindow {
             border.color: Commons.Color.popups.background
 
             Text {
+              textFormat: Text.PlainText
               anchors.centerIn: parent
               text: "󰅖"
               color: Commons.Color.popups.background

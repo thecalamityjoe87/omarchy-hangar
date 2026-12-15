@@ -253,6 +253,7 @@ Item {
     // The hard shadow the icon sets draw under their artwork, at the same
     // drop (about 2% of the icon).
     Text {
+      textFormat: Text.PlainText
       visible: glyphText.visible && cell.dock.glyphsMatchIcons
       anchors.centerIn: parent
       anchors.verticalCenterOffset: Math.max(1, art.box * 0.02)
@@ -263,6 +264,7 @@ Item {
     }
 
     Text {
+      textFormat: Text.PlainText
       id: glyphText
       visible: cell.glyph !== ""
       anchors.centerIn: parent
@@ -467,6 +469,7 @@ Item {
             text: appBadge.glyph
           }
           Text {
+            textFormat: Text.PlainText
             anchors.centerIn: parent
             text: appBadge.glyph
             color: cell.dock.glyphColor
@@ -686,6 +689,7 @@ Item {
     border.color: Commons.Color.popups.background
 
     Text {
+      textFormat: Text.PlainText
       anchors.centerIn: parent
       text: "󰐃"
       color: Commons.Color.popups.background
@@ -795,6 +799,7 @@ Item {
     border.color: Commons.Color.popups.background
 
     Text {
+      textFormat: Text.PlainText
       id: unreadText
       visible: unreadBadge.count > 0
       anchors.centerIn: parent

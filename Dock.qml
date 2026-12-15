@@ -3426,6 +3426,7 @@ Item {
                 border.color: Commons.Color.popups.background
                 opacity: gapSlot.lit ? 1 : 0.6
                 Text {
+                  textFormat: Text.PlainText
                   anchors.centerIn: parent
                   text: "󰐕"
                   color: Commons.Color.popups.background
@@ -3475,6 +3476,7 @@ Item {
         borderSpec: root.tipBorder
 
         Text {
+          textFormat: Text.PlainText
           id: tipText
           anchors.centerIn: parent
           text: tip.text
