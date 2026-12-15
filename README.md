@@ -183,6 +183,7 @@ Settings on the plugin entry:
 | `runningIndicator` | `"dot"` (default), `"line"`, or `"none"` |
 | `indicatorAtEdge` | Put the running marker on the dock card's screen-side edge instead of just under the icon |
 | `tintIcons`, `tintRunning` | Colorize pinned / running app icons to the theme (defaults false / true) |
+| `glyphColor` | Glyph color: `"text"` (Plain, default) or `"themed"`, the same color and shadow as the theme's icons. `"accent"` (flat theme accent) still works |
 | `hoverActivate` | Row-hover in the window stack focuses that window (default false) |
 | `edge` | Screen edge: `"bottom"` (default), `"top"`, `"left"`, or `"right"` — left/right give a vertical dock |
 | `align` | Placement along that edge: `"center"` (default), `"start"`, or `"end"` (`"left"`/`"right"`/`"top"`/`"bottom"` are accepted as aliases) |

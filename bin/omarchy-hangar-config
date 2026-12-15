@@ -743,12 +743,12 @@ set_glyph_color() {
   local current choice
   current=$(dock_field '.glyphColor // "text"')
   choice=$(gum choose \
-    "Text — the popup text color, accent on hover" \
-    "Accent — always the theme accent" \
+    "Plain — the text color, accent on hover" \
+    "Themed — the same color and shadow as the theme's icons" \
     --header "Glyph color  (currently: $current)")
   case $choice in
-    Text*)   apply 'del(.glyphColor)' ;;
-    Accent*) apply '.glyphColor = "accent"' ;;
+    Plain*)  apply 'del(.glyphColor)' ;;
+    Themed*) apply '.glyphColor = "themed"' ;;
     *) return ;;
   esac
 }

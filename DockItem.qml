@@ -206,11 +206,24 @@ Item {
     onSizeSrcChanged: cell.dock.measureIcon(sizeSrc)
     Component.onCompleted: cell.dock.measureIcon(sizeSrc)
 
+    // The hard shadow the icon sets draw under their artwork, at the same
+    // drop (about 2% of the icon).
     Text {
+      visible: glyphText.visible && cell.dock.glyphsMatchIcons
+      anchors.centerIn: parent
+      anchors.verticalCenterOffset: Math.max(1, art.box * 0.02)
+      text: cell.glyph
+      color: cell.dock.iconShadow
+      opacity: cell.dock.iconOpacity
+      font: glyphText.font
+    }
+
+    Text {
+      id: glyphText
       visible: cell.glyph !== ""
       anchors.centerIn: parent
       text: cell.glyph
-      color: iconHover.hovered ? Commons.Color.accent : cell.dock.glyphColor
+      color: iconHover.hovered ? cell.dock.glyphHoverColor : cell.dock.glyphColor
       Behavior on color { ColorAnimation { duration: 120 } }
       opacity: cell.dock.iconOpacity
       font.family: Style.font.family
@@ -311,7 +324,7 @@ Item {
       // Oversampled so the hover scale stays crisp on raster icons.
       sourceOversample: cell.dock.slot * 2
       tinted: cell.tinted
-      ink: iconHover.hovered ? Commons.Color.accent : cell.dock.glyphColor
+      ink: iconHover.hovered ? cell.dock.glyphHoverColor : cell.dock.glyphColor
     }
   }
 

@@ -1212,7 +1212,9 @@ Item {
               { key: "tintIcons", label: "Pinned icons in theme color", type: "bool", dflt: false },
               { key: "tintRunning", label: "Running icons in theme color", type: "bool", dflt: true, when: "running" },
               { key: "glyphColor", label: "Glyph color", type: "enum", dflt: "text",
-                options: [{ value: "text", label: "Text" }, { value: "accent", label: "Accent" }] },
+                // "accent" is still honored, but only offered to a config that has it.
+                options: [{ value: "text", label: "Plain" }, { value: "themed", label: "Themed" }]
+                  .concat(root.dock.config.glyphColor === "accent" ? [{ value: "accent", label: "Accent" }] : []) },
               { key: "glyphScale", label: "Glyph size", type: "pct", from: 30, to: 90, dflt: 0.58 },
               { key: "labels", label: "Names on hover", type: "bool", dflt: true },
 

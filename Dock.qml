@@ -47,7 +47,8 @@ import qs.Ui
 // Look: `tiles` (bool) draws a container behind each slot. `tileStyle` is
 // "button" (default — painted with the theme's [controls] tokens, with a
 // hover state) or "flat" (a wash of the text color at `tileOpacity`).
-// `glyphColor` is "text" (default) or "accent". Corner radii follow the
+// `glyphColor` is "text" (default), "themed" (the main color
+// and shadow of the theme's icon set) or "accent". Corner radii follow the
 // shell (`Style.cornerRadius`) unless `cornerRadius` / `tileRadius` are set.
 Item {
   id: root
@@ -782,10 +783,51 @@ Item {
   readonly property real backgroundOpacity: fraction("backgroundOpacity", 1.0)
   readonly property real iconOpacity: fraction("iconOpacity", 1.0)
 
-  // Glyph ink at rest: "text" (popup text color) or "accent". Under the
-  // pointer a glyph always takes the accent, matching how a hovered control
-  // lights up elsewhere in the shell.
-  readonly property color glyphColor: root.config.glyphColor === "accent" ? Commons.Color.accent : Commons.Color.popups.text
+  // Glyph ink at rest: "text" (popup text color), "accent", or "themed" (the
+  // colors Omarchy's icon sets are drawn in, so glyphs match the artwork
+  // beside them). Under the pointer a glyph takes the accent, matching how a
+  // hovered control lights up elsewhere in the shell; in "themed" it keeps its
+  // color, as the artwork does.
+  readonly property bool glyphsMatchIcons: root.config.glyphColor === "themed"
+  readonly property color glyphColor: glyphsMatchIcons ? iconMain
+    : root.config.glyphColor === "accent" ? Commons.Color.accent : Commons.Color.popups.text
+  readonly property color glyphHoverColor: glyphsMatchIcons ? iconMain : Commons.Color.accent
+
+  // The icon set's main color and hard shadow. Omarchy derives them from the
+  // theme (icon_main isn't always the accent), so ask it; the fallbacks hold
+  // until it answers, or if this Omarchy has no such command.
+  property var iconPalette: ({})
+  readonly property color iconMain: iconPalette.icon_main || Commons.Color.accent
+  readonly property color iconShadow: iconPalette.icon_shadow || Qt.darker(Commons.Color.popups.background, 2)
+
+  Process {
+    id: iconPaletteProc
+    property var found: ({})
+    property bool again: false
+    command: ["bash", "-c", "{ omarchy-theme-color --all; omarchy-theme-color --raw | sed 's/^/raw_/'; } | omarchy-theme-icon-palette"]
+    stdout: SplitParser {
+      onRead: function(line) {
+        var kv = line.split("\t")
+        if (kv.length === 2) iconPaletteProc.found[kv[0]] = kv[1]
+      }
+    }
+    onStarted: found = ({})
+    onExited: {
+      root.iconPalette = found
+      if (again) { again = false; running = true }
+    }
+  }
+
+  function loadIconPalette() {
+    if (!glyphsMatchIcons) return
+    if (iconPaletteProc.running) iconPaletteProc.again = true
+    else iconPaletteProc.running = true
+  }
+  onGlyphsMatchIconsChanged: loadIconPalette()
+  Connections {
+    target: Commons.Color
+    function onAccentChanged() { root.loadIconPalette() }
+  }
 
   // Left unset the dock matches Hyprland's window rounding, like the rest of
   // the shell. Set it to round the card independently — worth doing when the
@@ -1023,8 +1065,12 @@ Item {
     onLoaded: {
       root.iconSetRev = String(text() || "").trim().split(/\s+/)[0] || ""
       root.rescanIcons()
+      root.loadIconPalette()
     }
-    onLoadFailed: root.rescanIcons()
+    onLoadFailed: {
+      root.rescanIcons()
+      root.loadIconPalette()
+    }
   }
 
   readonly property var appGridItem: ({
