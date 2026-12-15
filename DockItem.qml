@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -38,11 +39,21 @@ Item {
   readonly property var pile: isStack && modelData.display === "stack"
     ? dock.stackFiles(modelData.__stack).slice(0, 3) : []
   readonly property var entry: isRunning ? (modelData.__entry || null) : dock.desktopEntry(modelData)
-  readonly property string label: dock.itemLabel(modelData, entry)
+  // A minimized window: its thumbnail, with its app's icon in the corner.
+  readonly property bool isWindow: isFixed && modelData.__fixed === "window"
+  readonly property var win: isWindow ? dock.toplevelAt(modelData.address) : null
+  readonly property string label: isWindow ? (win ? String(win.title || win.appId || "Window") : "")
+                                           : dock.itemLabel(modelData, entry)
   // This item's live windows, MRU-first. Empty for launch-only items.
   readonly property var wins: isRule ? [] : dock.windowsFor(modelData)
-  // The app's own unread count, { count, urgent } or null (Dock.badgeFor).
-  readonly property var unread: isRule || isFixed ? null : dock.badgeFor(modelData, entry)
+  // What the app says about itself (Dock.badgeFor): its unread count,
+  // { count, urgent } or null, and the progress of a long job, 0-100 or -1.
+  readonly property var appInfo: isRule || isFixed ? null : dock.badgeFor(modelData, entry)
+  readonly property var unread: dock.unreadBadges ? appInfo : null
+  readonly property int progress: dock.progressBars && appInfo ? appInfo.progress : -1
+  // Clicked, and its window isn't up yet.
+  readonly property bool launching: !isRule && !isFixed && wins.length === 0 && dock.isLaunching(modelData, entry)
+  onLaunchingChanged: if (launching && !bounce.running) bounce.start()
   // Whether hovering opens the window previews: the app has windows, and
   // with `previewUnfocusedOnly` none of them is the one in focus.
   readonly property bool previewable: wins.length > 0 && !(dock.previewUnfocusedOnly
@@ -123,7 +134,10 @@ Item {
     cell.dock.hoveredCenter = cell.dock.vertical ? c.y : c.x
   }
 
-  Component.onCompleted: dock.registerCell(cell)
+  Component.onCompleted: {
+    dock.registerCell(cell)
+    if (launching && !bounce.running) bounce.start()
+  }
   Component.onDestruction: {
     dock.unregisterCell(cell)
     // A config reload can rebuild cells mid-drag; drop the drag rather
@@ -163,6 +177,32 @@ Item {
       NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
     }
 
+    // The launch bounce: up off the dock and back, over again for as long as
+    // the app is launching. The last one always lands.
+    property real hop: 0
+    transform: Translate {
+      id: hopShift
+      x: cell.dock.edge === "left" ? art.hop : cell.dock.edge === "right" ? -art.hop : 0
+      y: cell.dock.edge === "bottom" ? -art.hop : cell.dock.edge === "top" ? art.hop : 0
+    }
+    SequentialAnimation {
+      id: bounce
+      NumberAnimation { target: art; property: "hop"; to: cell.dock.bounceHeight; duration: 300; easing.type: Easing.OutQuad }
+      NumberAnimation { target: art; property: "hop"; to: 0; duration: 300; easing.type: Easing.InQuad }
+      onFinished: if (cell.launching) bounce.start()
+    }
+
+    // One bounce when the app asks for attention, unless it's in focus.
+    Connections {
+      target: cell.dock
+      function onAttentionWanted(ids) {
+        if (cell.isRule || cell.isFixed || bounce.running) return
+        if (!cell.dock.sharesId(cell.dock.itemIds(cell.modelData, cell.entry), ids)) return
+        if (cell.wins.some(function (w) { return cell.dock.isFocused(w) })) return
+        bounce.start()
+      }
+    }
+
     // The uniform container. Icons come in circles, squares and bare
     // glyphs; a tile behind every one of them is what makes a row of
     // mismatched artwork read as a single set.
@@ -197,7 +237,7 @@ Item {
     // The file this cell draws, and the automatic size correction for it
     // (Dock.opticalScale): measured once per file so artwork from different
     // icon sets lands at one size. An explicit `iconScale` opts out.
-    readonly property string iconSrc: (cell.isRule || cell.glyph !== "" || cell.isAppsButton)
+    readonly property string iconSrc: (cell.isRule || cell.glyph !== "" || cell.isAppsButton || cell.isWindow)
       ? "" : cell.dock.itemIcon(cell.modelData, cell.entry)
     readonly property string sizeSrc: Util.isPlainObject(cell.modelData) && cell.modelData.__sizeAs
       ? cell.dock.itemIcon({ icon: cell.modelData.__sizeAs }, null) : iconSrc
@@ -313,9 +353,72 @@ Item {
       }
     }
 
+    // The minimized window, fitted to the icon's box. One frame, not a live
+    // stream. The app's icon stands in until it arrives, then shrinks to the
+    // corner.
+    Item {
+      id: thumb
+      visible: cell.isWindow
+      anchors.centerIn: parent
+      width: 2 * Math.round(cell.dock.slot * (cell.dock.tiles ? 0.84 : 0.96) / 2)
+      height: width
+      opacity: cell.dock.iconOpacity
+
+      readonly property bool ready: shot.hasContent && shot.sourceSize.width > 0 && shot.sourceSize.height > 0
+      readonly property real aspect: ready ? shot.sourceSize.width / shot.sourceSize.height : 1.5
+
+      // Pops in when the window has just been minimized, not when the dock
+      // rebuilds its cells for some other reason.
+      NumberAnimation {
+        id: popIn
+        target: thumb; property: "scale"; from: 0.2; to: 1; duration: 220; easing.type: Easing.OutCubic
+      }
+      Component.onCompleted: if (cell.isWindow && Date.now() - cell.modelData.since < 400) popIn.start()
+
+      Rectangle {
+        anchors.centerIn: parent
+        visible: thumb.ready
+        width: Math.round(thumb.aspect >= 1 ? thumb.width : thumb.height * thumb.aspect)
+        height: Math.round(thumb.aspect >= 1 ? thumb.width / thumb.aspect : thumb.height)
+        color: Commons.Color.background
+        border.width: 1
+        border.color: iconHover.hovered ? Commons.Color.accent : Util.alpha(Commons.Color.popups.text, 0.35)
+
+        ScreencopyView {
+          id: shot
+          anchors.fill: parent
+          anchors.margins: 1
+          captureSource: cell.win
+          live: false
+          // Filtered down in steps, or a whole window this small shimmers.
+          layer.enabled: cell.isWindow
+          layer.smooth: true
+          layer.mipmap: true
+          layer.textureSize: Qt.size(Math.max(1, Math.round(width * 6)), Math.max(1, Math.round(height * 6)))
+        }
+      }
+
+      Image {
+        readonly property int size: Math.round(thumb.width * (thumb.ready ? 0.46 : 0.9))
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.rightMargin: thumb.ready ? Math.round(-size * 0.12) : Math.round((parent.width - size) / 2)
+        anchors.bottomMargin: thumb.ready ? 0 : Math.round((parent.height - size) / 2)
+        width: size
+        height: size
+        source: cell.win ? cell.dock.itemIcon({}, cell.dock.entryForApp(cell.win.appId)) : ""
+        sourceSize.width: cell.dock.slot * 2
+        sourceSize.height: cell.dock.slot * 2
+        fillMode: Image.PreserveAspectFit
+        asynchronous: true
+        smooth: true
+        mipmap: true
+      }
+    }
+
     TintedIcon {
       id: iconArt
-      visible: cell.glyph === "" && !cell.isAppsButton && cell.pile.length === 0
+      visible: cell.glyph === "" && !cell.isAppsButton && !cell.isWindow && cell.pile.length === 0
       anchors.centerIn: parent
       width: art.box
       height: art.box
@@ -325,6 +428,36 @@ Item {
       sourceOversample: cell.dock.slot * 2
       tinted: cell.tinted
       ink: iconHover.hovered ? cell.dock.glyphHoverColor : cell.dock.glyphColor
+    }
+
+    // Progress of a download, copy or other long job, across the lower part
+    // of the icon, clear of the running marker. Backed by the card's color so
+    // it reads over any artwork.
+    Rectangle {
+      id: progressBar
+      visible: opacity > 0
+      opacity: cell.progress >= 0 ? 1 : 0
+      Behavior on opacity { NumberAnimation { duration: 160 } }
+      anchors.horizontalCenter: parent.horizontalCenter
+      anchors.bottom: parent.bottom
+      anchors.bottomMargin: Math.round(cell.dock.slot * 0.15)
+      width: 2 * Math.round(cell.dock.slot * 0.39)
+      height: Math.max(6, 2 * Math.round(cell.dock.slot * 0.07))
+      radius: height / 2
+      color: Commons.Color.popups.background
+      border.width: 1
+      border.color: Util.alpha(Commons.Color.popups.text, 0.5)
+
+      Rectangle {
+        x: 2
+        y: 2
+        height: parent.height - 4
+        radius: height / 2
+        // Never narrower than it is tall, so 0% still shows a started job.
+        width: Math.max(height, (parent.width - 4) * Math.max(0, cell.progress) / 100)
+        color: Commons.Color.accent
+        Behavior on width { NumberAnimation { duration: 160 } }
+      }
     }
   }
 
@@ -573,6 +706,7 @@ Item {
   // and it yields to the pin badge while hovered.
   Rectangle {
     id: unreadBadge
+    transform: hopShift   // rides along on a bounce
     readonly property int count: cell.unread ? cell.unread.count : 0
     readonly property bool present: !!cell.unread && (count > 0 || cell.unread.urgent)
     readonly property bool shown: present && !pinBadge.shown

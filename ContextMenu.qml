@@ -200,6 +200,13 @@ PopupWindow {
       out.push({ kind: "action", glyph: "󰒓", label: "Hangar Settings…", act: "settings", dim: true })
       return out
     }
+    if (fixedKind === "window") {
+      out.push({ kind: "action", glyph: "󰖯", label: "Open", act: "restore" })
+      out.push({ kind: "action", glyph: "󰅖", label: "Close Window", act: "close-window" })
+      out.push({ kind: "sep" })
+      out.push({ kind: "action", glyph: "󰒓", label: "Hangar Settings…", act: "settings", dim: true })
+      return out
+    }
     if (fixedKind === "trash") {
       out.push({ kind: "action", glyph: "󰉋", label: "Open Trash", act: "launch" })
       out.push({ kind: "action", glyph: "󰩹", label: "Empty Trash", act: "empty-trash", dim: !dock.trashFull })
@@ -229,10 +236,11 @@ PopupWindow {
       out.push({ kind: "action", glyph: "󰐃", label: "Pin to Dock", act: "pin" })
     else if (launchable)
       out.push({ kind: "action", glyph: "󰐃", label: "Unpin", act: "unpin" })
-    if (wins.length > 1) {
+    // Minimized windows wear a diamond, as on macOS.
+    if (wins.length > 1 || wins.some(function (w) { return dock.isMinimized(w) })) {
       out.push({ kind: "sep" })
       for (var i = 0; i < wins.length; i++)
-        out.push({ kind: "window", glyph: "󱂬", label: String(wins[i].title || wins[i].appId || "window"), winIndex: i })
+        out.push({ kind: "window", glyph: dock.isMinimized(wins[i]) ? "󰨐" : "󱂬", label: String(wins[i].title || wins[i].appId || "window"), winIndex: i })
     }
     if (wins.length > 0) {
       out.push({ kind: "sep" })
@@ -264,6 +272,8 @@ PopupWindow {
     else if (row.act === "click-action") menu.dock.requestClickAction(theItem, row.actionId)
     else if (row.act === "launch" && theItem && theItem.__fixed === "apps") menu.dock.activate(theItem, theEntry)
     else if (row.act === "launch" && theItem && theItem.__fixed === "stack") menu.dock.openPath(theItem.path)
+    else if (row.act === "restore") menu.dock.activate(theItem, theEntry)
+    else if (row.act === "close-window") { var w = menu.dock.toplevelAt(theItem.address); if (w) w.close() }
     else if (row.act === "stack-opt") menu.dock.setStackOption(theItem.__stack, row.key, row.value)
     else if (row.act === "remove-stack") menu.dock.removeStack(theItem.__stack)
     else if (row.act === "launch") menu.dock.launchNewWindow(theItem, theEntry)

@@ -269,6 +269,7 @@ Item {
 
   function launchEntry(entry) {
     if (!entry) return
+    noteLaunch({ desktop: String(entry.id) }, entry)
     if (root.flag("hideOnLaunch", true)) root.close()
     appLibrary.launch(entry.id, appLibrary.entryName(entry))
   }
@@ -461,9 +462,10 @@ Item {
         out = out.concat(ex)
       }
     }
-    // Folder stacks and the Trash share the far end, after one divider —
-    // macOS's document side of the dock.
+    // Folder stacks, minimized windows and the Trash share the far end,
+    // after one divider — macOS's document side of the dock.
     var tail = showStacks ? stackDockItems.slice() : []
+    if (!minimizeToIcon) tail = tail.concat(minimizedItems)
     if (showTrash) tail.push(trashItem)
     if (tail.length > 0) {
       if (out.length > 0) out.push({ __divider: true })
@@ -483,6 +485,7 @@ Item {
   function displayKey(it) {
     if (!Util.isPlainObject(it)) return null
     if (it.__divider === true) return "|"
+    if (it.__fixed === "window") return "w\u0001" + it.address
     if (it.__fixed) return "f\u0001" + it.__fixed + "\u0001" + it.icon + "\u0001" + (it.exec || "")
       + "\u0001" + (it.path || "") + "\u0001" + (it.label || "") + "\u0001" + (it.display || "")
     if (it.__running !== true) return null
@@ -867,17 +870,21 @@ Item {
   // last real window.
   property string focusedAddress: ""
 
-  // ------------------------------------------------------- unread badges
+  // --------------------------------------- unread badges, progress bars
   //
   // `unreadBadges` (default on): apps' own unread counts, from the Unity
   // LauncherEntry D-Bus API that Telegram, KDE apps, Electron apps and
   // others send (scripts/unread-badges.py). Keyed by desktop id.
+  // `progressBars` (default on): the progress of a download, copy or other
+  // long job, from the same API.
   readonly property bool unreadBadges: flag("unreadBadges", true)
+  readonly property bool progressBars: flag("progressBars", true)
+  readonly property bool launcherEntries: unreadBadges || progressBars
   property var badges: ({})
 
   Process {
     id: badgeProc
-    running: root.unreadBadges && root.pluginDir !== ""
+    running: root.launcherEntries && root.pluginDir !== ""
     command: ["python3", "-I", root.pluginDir + "/scripts/unread-badges.py"]
     stdout: SplitParser {
       onRead: function(line) {
@@ -885,7 +892,12 @@ Item {
         if (f.length < 3 || !f[0]) return
         var next = Object.assign({}, root.badges)
         var count = parseInt(f[1]) || 0
-        if (count > 0 || f[2] === "1") next[f[0]] = { count: count, urgent: f[2] === "1" }
+        // Newly urgent, not a repeat of what it already said.
+        if (f[2] === "1" && !(root.badges[f[0]] && root.badges[f[0]].urgent)) root.wantAttention([f[0]], "")
+        var progress = f.length > 3 ? parseInt(f[3]) : -1
+        if (!(progress >= 0)) progress = -1
+        if (count > 0 || f[2] === "1" || progress >= 0)
+          next[f[0]] = { count: count, urgent: f[2] === "1", progress: progress }
         else delete next[f[0]]
         root.badges = next
       }
@@ -893,25 +905,116 @@ Item {
     // The helper should live as long as the dock; if it dies, start over.
     onExited: {
       root.badges = ({})
-      if (root.unreadBadges) badgeRestart.restart()
+      if (root.launcherEntries) badgeRestart.restart()
     }
   }
-  Timer { id: badgeRestart; interval: 5000; onTriggered: badgeProc.running = root.unreadBadges }
-  onUnreadBadgesChanged: if (!unreadBadges) badges = ({})
+  Timer { id: badgeRestart; interval: 5000; onTriggered: badgeProc.running = root.launcherEntries }
+  onLauncherEntriesChanged: if (!launcherEntries) badges = ({})
 
-  // An item's badge, { count, urgent }, or null. Matched against the same
-  // ids that match its windows, plus its desktop entry's id.
-  function badgeFor(item, entry) {
-    if (!unreadBadges) return null
-    var ids = Object.keys(badges)
-    if (ids.length === 0) return null
+  // Every id an item goes by: the ones that match its windows, plus its
+  // desktop entry's id.
+  function itemIds(item, entry) {
     var keys = running.matchKeys(item)
     if (Util.isPlainObject(item) && item.desktop) keys.push(String(item.desktop).replace(/\.desktop$/, ""))
     if (entry && entry.id) keys.push(String(entry.id).replace(/\.desktop$/, ""))
+    return keys
+  }
+
+  // What an item's app says about itself, { count, urgent, progress }
+  // (progress 0-100, -1 for none), or null.
+  function badgeFor(item, entry) {
+    var ids = Object.keys(badges)
+    if (ids.length === 0) return null
+    var keys = itemIds(item, entry)
     for (var i = 0; i < ids.length; i++)
       for (var k = 0; k < keys.length; k++)
         if (running.idMatch(keys[k], ids[i])) return badges[ids[i]]
     return null
+  }
+
+  // ------------------------------------------------------- launch bounce
+  //
+  // `launchBounce` (default on): an app's icon bounces from the click until
+  // its window opens, as on macOS. Only for apps with no window yet; one
+  // that never opens a window (it went to the tray, or failed) stops after
+  // `launchTimeout`. A command that can't be matched to a window bounces
+  // once. Each launch is { ids, exec, until }.
+  readonly property bool launchBounce: flag("launchBounce", true)
+  readonly property int launchTimeout: 8000
+  property var launches: []
+
+  function noteLaunch(item, entry) {
+    if (!launchBounce || !Util.isPlainObject(item) || item.__fixed) return
+    if (windowsFor(item).length > 0) return
+    var ids = itemIds(item, entry)
+    var exec = item.exec ? String(item.exec) : ""
+    launches = launches.concat([{ ids: ids, exec: exec, until: Date.now() + (ids.length ? launchTimeout : 400) }])
+  }
+
+  function isLaunching(item, entry) {
+    if (launches.length === 0 || !Util.isPlainObject(item)) return false
+    var ids = itemIds(item, entry)
+    return launches.some(function (l) {
+      return (l.exec !== "" && l.exec === String(item.exec || "")) || root.sharesId(l.ids, ids)
+    })
+  }
+
+  function sharesId(a, b) {
+    return a.some(function (x) { return b.some(function (y) { return running.idMatch(x, y) }) })
+  }
+
+  // A window opened: end the launch it belongs to. One that matches none
+  // (a terminal app, or an app with an odd window class) ends the oldest.
+  function launchLanded(windowClass) {
+    if (launches.length === 0) return
+    var rest = launches.filter(function (l) { return !root.sharesId(l.ids, [windowClass]) })
+    launches = rest.length < launches.length ? rest : launches.slice(1)
+  }
+
+  Timer {
+    interval: 200
+    repeat: true
+    running: root.launches.length > 0
+    onTriggered: {
+      var now = Date.now()
+      var rest = root.launches.filter(function (l) { return l.until > now })
+      if (rest.length < root.launches.length) root.launches = rest
+    }
+  }
+
+  // ---------------------------------------------------- attention bounce
+  //
+  // `attentionBounce` (default on): one bounce when an app asks for
+  // attention, by flagging itself urgent through the LauncherEntry API or
+  // by one of its windows doing so in Hyprland. Not for the app in focus —
+  // checked after a beat, since Hyprland can answer such a request by
+  // focusing the window (misc:focus_on_activate).
+  readonly property bool attentionBounce: flag("attentionBounce", true)
+  property var attentionQueue: []   // [{ ids, address }]
+  signal attentionWanted(var ids)
+
+  function wantAttention(ids, address) {
+    if (!attentionBounce) return
+    attentionQueue.push({ ids: ids, address: address })
+    attentionTimer.restart()
+  }
+
+  Timer {
+    id: attentionTimer
+    interval: 250
+    onTriggered: {
+      var queue = root.attentionQueue
+      root.attentionQueue = []
+      for (var i = 0; i < queue.length; i++) {
+        var ids = queue[i].ids
+        if (queue[i].address) {
+          var tops = ToplevelManager.toplevels.values || []
+          for (var t = 0; t < tops.length; t++)
+            if (tops[t].appId && root.hyprWindow(tops[t]).address === queue[i].address) ids = [String(tops[t].appId)]
+        }
+        if (ids.length > 0) root.attentionWanted(ids)
+      }
+    }
   }
 
   Connections {
@@ -919,6 +1022,9 @@ Item {
     function onRawEvent(event) {
       var n = event ? String(event.name) : ""
       var data = event ? String(event.data || "") : ""
+      if (n === "urgent" && data) root.wantAttention([], data.indexOf("0x") === 0 ? data : "0x" + data)
+      // address,workspace,class,title
+      if (n === "openwindow") root.launchLanded(data.split(",")[2] || "")
       if (n === "activewindowv2") {
         if (/^(0x)?[0-9a-f]+$/i.test(data)) root.focusedAddress = data.indexOf("0x") === 0 ? data : "0x" + data
       } else if (n === "closewindow") {
@@ -973,25 +1079,83 @@ Item {
     return true
   }
 
+  // --------------------------------------------------- minimized windows
+  //
+  // As on macOS, each minimized window (one on special:minimized) waits as a
+  // thumbnail before the Trash, in the order they were minimized; a click
+  // brings it back. `minimizeToIcon` is macOS's "Minimize windows into
+  // application icon": no thumbnails, the app's own icon stands for them.
+  // Items carry only the address, so a window changing its title doesn't
+  // rebuild the dock; `since` is when it was minimized, for the pop-in.
+  readonly property bool minimizeToIcon: flag("minimizeToIcon", false)
+  property var minimizedItems: []
+  readonly property var minimizedNow: {
+    var out = []
+    var tops = ToplevelManager.toplevels.values || []
+    for (var i = 0; i < tops.length; i++) {
+      var hw = hyprWindow(tops[i])
+      if (hw.workspace === "special:minimized" && hw.address) out.push(hw.address)
+    }
+    return out
+  }
+  onMinimizedNowChanged: adoptMinimized()
+
+  function adoptMinimized() {
+    var now = minimizedNow
+    var kept = minimizedItems.filter(function (it) { return now.indexOf(it.address) >= 0 })
+    var known = kept.map(function (it) { return it.address })
+    var fresh = now.filter(function (a) { return known.indexOf(a) < 0 })
+    if (fresh.length === 0 && kept.length === minimizedItems.length) return
+    minimizedItems = kept.concat(fresh.map(function (a) {
+      return { __fixed: "window", address: a, since: Date.now() }
+    }))
+  }
+
+  function isMinimized(toplevel) { return hyprWindow(toplevel).workspace === "special:minimized" }
+
+  function toplevelAt(address) {
+    var tops = ToplevelManager.toplevels.values || []
+    for (var i = 0; i < tops.length; i++)
+      if (hyprWindow(tops[i]).address === address) return tops[i]
+    return null
+  }
+
+  function entryForApp(appId) { return appId ? running.entryFor(appId) : null }
+
   // Focus a window. A minimized one (on special:minimized) is moved back to
   // the focused monitor's workspace first, as omarchy.dock does, so Hyprland
   // never opens the minimized workspace as an overlay on the way.
+  //
+  // The pointer stays where it is, on the dock: Hyprland centers it on a
+  // window focused by a dispatch or by activate() (cursor:no_warps off), so
+  // that is switched off around the focus and put back in the same eval.
   function focusWindow(toplevel) {
     if (!toplevel) return
     var hw = hyprWindow(toplevel)
-    var monitor = Hyprland.focusedMonitor
-    var ws = monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : -1
-    if (hw.workspace !== "special:minimized" || !hw.address || !(ws >= 1)) {
+    if (!hw.address) {
       toplevel.activate()
       return
     }
+    var monitor = Hyprland.focusedMonitor
+    var ws = monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : -1
+    var restore = hw.workspace === "special:minimized" && ws >= 1
     var w = "window = \"address:" + hw.address + "\""
-    Hyprland.dispatch("hl.dsp.window.set_prop({ prop = \"no_anim\", value = \"1\", " + w + " })")
-    Hyprland.dispatch("hl.dsp.window.move({ workspace = \"" + ws + "\", follow = false, " + w + " })")
-    Hyprland.dispatch("hl.dsp.focus({ " + w + " })")
-    Hyprland.dispatch("hl.dsp.window.alter_zorder({ mode = \"top\", " + w + " })")
-    Util.execArgv(["bash", "-c", "sleep 0.4; hyprctl dispatch \"$1\" >/dev/null", "bash",
-      "hl.dsp.window.set_prop({ prop = \"no_anim\", value = \"unset\", " + w + " })"])
+    var lua = []
+    if (restore) {
+      lua.push("hl.dispatch(hl.dsp.window.set_prop({ prop = \"no_anim\", value = \"1\", " + w + " }))")
+      lua.push("hl.dispatch(hl.dsp.window.move({ workspace = \"" + ws + "\", follow = false, " + w + " }))")
+    }
+    lua.push("local warps = hl.get_config(\"cursor.no_warps\")")
+    lua.push("hl.config({ cursor = { no_warps = true } })")
+    // pcall, so a window gone by now can't leave the setting changed.
+    lua.push("pcall(function() hl.dispatch(hl.dsp.focus({ " + w + " })) end)")
+    lua.push("hl.config({ cursor = { no_warps = warps == true } })")
+    lua.push("hl.dispatch(hl.dsp.window.alter_zorder({ mode = \"top\", " + w + " }))")
+    var after = restore
+      ? "hl.dispatch(hl.dsp.window.set_prop({ prop = \"no_anim\", value = \"unset\", " + w + " }))" : ""
+    Util.execArgv(["bash", "-c",
+      "hyprctl eval \"$1\" >/dev/null; [[ -z $2 ]] || { sleep 0.4; hyprctl eval \"$2\" >/dev/null; }",
+      "bash", lua.join("; "), after])
   }
 
   // `style`: "solid" (default — the popup surface) or "glass" — the shell's
@@ -1054,7 +1218,7 @@ Item {
     target: DesktopEntries.applications
     function onValuesChanged() { iconRescan.restart() }
   }
-  Timer { id: iconRescan; interval: 1500; onTriggered: root.rescanIcons() }
+  Timer { id: iconRescan; interval: 1500; onTriggered: { root.rescanIcons(); root.rescanFileApps() } }
 
   FileView {
     path: root.iconSetDir + ".revision"
@@ -1325,11 +1489,12 @@ Item {
   // ------------------------------------------------------ drag and drop
   //
   // Files dragged from anywhere — a folder stack, the desktop, a file
-  // manager — can be dropped on the Trash. A file drag reaching the dock's
+  // manager — can be dropped on the Trash, or on an app to open them in it
+  // (any app that opens files: scripts/file-apps.py). A file drag reaching the dock's
   // edge brings the dock up and holds it while the drag is over it; the
   // icons magnify under the drag as they do under the pointer, and the
   // Trash opens its lid while something is held over it. Anything that is
-  // not a file drag (or not over the Trash) is turned down, so the drag
+  // not a file drag (or not over either) is turned down, so the drag
   // shows as refused there.
   property int dndHotspot: 0
   property bool dndOverDock: false
@@ -1353,10 +1518,53 @@ Item {
     return -1
   }
 
-  // What a drop on cell `i` would do: "trash", or "" for nothing.
+  // What a drop on cell `i` would do: "trash", "open" (in that app), or ""
+  // for nothing.
   function dropKind(i) {
     var it = i >= 0 ? displayItems[i] : null
-    return Util.isPlainObject(it) && it.__fixed === "trash" ? "trash" : ""
+    if (!Util.isPlainObject(it)) return ""
+    if (it.__fixed) return it.__fixed === "trash" ? "trash" : ""
+    return fileApps[dropAppId(it)] === true ? "open" : ""
+  }
+
+  // The desktop id that files dropped on an item open with; "" for a custom
+  // command, which takes no files.
+  function dropAppId(item) {
+    if (item.exec) return ""
+    var entry = item.__running === true ? item.__entry : desktopEntry(item)
+    return entry ? String(entry.id || "").replace(/\.desktop$/, "") : ""
+  }
+
+  // Desktop ids of the apps that open files.
+  property var fileApps: ({})
+  Process {
+    id: fileAppsProc
+    property var found: ({})
+    running: root.pluginDir !== ""
+    command: ["python3", "-I", root.pluginDir + "/scripts/file-apps.py"]
+    stdout: SplitParser {
+      onRead: function(line) { if (line) fileAppsProc.found[line] = true }
+    }
+    onStarted: found = ({})
+    onExited: root.fileApps = found
+  }
+  function rescanFileApps() { if (!fileAppsProc.running) fileAppsProc.running = true }
+
+  function openDropped(item, urls) {
+    var files = (urls || []).map(String).filter(function (u) { return u.indexOf("file://") === 0 })
+    var id = dropAppId(item)
+    if (files.length === 0 || id === "") return false
+    noteLaunch(item, item.__running === true ? item.__entry : desktopEntry(item))
+    if (flag("hideOnLaunch", true)) close()
+    Util.execArgv(["uwsm-app", "--", "gtk-launch", "--", id + ".desktop"].concat(files))
+    return true
+  }
+
+  // Carry out a drop on cell `i`; false if it did nothing.
+  function dropOn(i, urls) {
+    var kind = dropKind(i)
+    return kind === "trash" ? trashUrls(urls)
+         : kind === "open" ? openDropped(displayItems[i], urls) : false
   }
 
   // Local paths from dropped URLs, minus anything that must never go to
@@ -1616,8 +1824,10 @@ Item {
   // dock's labels sit beside the card, so it needs none).
   readonly property int windowCross: innerBand + cardCross + edgeGap
   readonly property int windowMain: cardMain + (labels && !vertical ? Style.space(240) : 0) + zoomMaxExtra * 2
-  // Everything inward of the card: room for magnified icons, then labels.
-  readonly property int innerBand: labelBand + zoomCross
+  // Everything inward of the card: room for magnified icons, then labels
+  // (which a bouncing icon shares).
+  readonly property int bounceHeight: launchBounce || attentionBounce ? Math.round(slot * 0.4) : 0
+  readonly property int innerBand: Math.max(labelBand, Math.ceil(bounceHeight * (1 + (magnify ? magnifyAmount : 0)))) + zoomCross
   readonly property int windowWidth: vertical ? windowCross : windowMain
   readonly property int windowHeight: vertical ? windowMain : windowCross
 
@@ -1944,6 +2154,14 @@ Item {
       return "ok"
     }
 
+    // Drop a file URL on a display slot (1-based, counting rules) without
+    // the pointer.
+    function drop(slot: string, url: string): string {
+      var i = Math.round(Number(slot)) - 1
+      if (!(i >= 0 && i < root.displayItems.length)) return "no such slot"
+      return root.dropOn(i, [url]) ? "ok" : "refused"
+    }
+
     function settings(): string { root.openSettings(); return "ok" }
 
     // Open the context menu on a display slot (1-based, counting rules),
@@ -2127,6 +2345,10 @@ Item {
         display: root.displayItems.length,
         displayRev: root.displayRev,
         menuOpen: contextMenu.open,
+        launching: root.launches.map(function (l) { return l.ids[0] || l.exec }),
+        badges: root.badges,
+        minimized: root.minimizedItems.map(function (it) { return it.address }),
+        dropTargets: root.displayItems.map(function (it, i) { return root.dropKind(i) }),
         folderOpen: folderStack.open,
         zoomHover: root.zoomHover,
         zoomLevel: root.zoomLevel,
@@ -2279,6 +2501,11 @@ Item {
       appGrid.toggle()
       return
     }
+    if (item.__fixed === "window") {
+      if (root.flag("hideOnLaunch", true)) root.close()
+      root.focusWindow(root.toplevelAt(item.address))
+      return
+    }
 
     // An item pointed at one of its app's Desktop Actions (`"action"`) is a
     // shortcut to that action: a click always runs it, running windows or
@@ -2291,7 +2518,8 @@ Item {
       return
     }
 
-    // Anything with a live window focuses it — most-recently-used first,
+    // Anything with a live window focuses it — most-recently-used first, a
+    // minimized one only when the app has no other (as on macOS),
     // wherever its workspace is — rather than launching a duplicate. A
     // second copy is one right-click away; a lost window never is.
     var wins = root.windowsFor(item)
@@ -2299,8 +2527,9 @@ Item {
       if (root.flag("hideOnLaunch", true)) root.close()
       // `clickToMinimize`: a click on the app already in focus minimizes it,
       // the way Omarchy's titlebar button and Super+M do.
-      if (root.clickToMinimize && root.isFocused(wins[0]) && root.minimizeToplevel(wins[0])) return
-      root.focusWindow(wins[0])
+      var win = wins.filter(function (w) { return !root.isMinimized(w) })[0] || wins[0]
+      if (root.clickToMinimize && root.isFocused(win) && root.minimizeToplevel(win)) return
+      root.focusWindow(win)
       return
     }
 
@@ -2313,6 +2542,7 @@ Item {
   // entries get a terminal, DBus-activatable apps get activated.
   function launchNew(item, entry) {
     if (!Util.isPlainObject(item)) return
+    noteLaunch(item, entry)
     if (root.flag("hideOnLaunch", true)) root.close()
 
     if (item.exec) {
@@ -2347,6 +2577,7 @@ Item {
   // entry itself: through uwsm-app, in the entry's working directory.
   function runDesktopAction(entry, action) {
     if (!action || !action.command || action.command.length < 1) return
+    if (entry) noteLaunch({ desktop: String(entry.id) }, entry)
     if (root.flag("hideOnLaunch", true)) root.close()
     var argv = ["uwsm-app", "--"]
     for (var i = 0; i < action.command.length; i++) argv.push(String(action.command[i]))
@@ -2648,7 +2879,8 @@ Item {
         }
 
         // File drags over the dock: magnify under them, find the cell
-        // they're over, and take the drop only on a target (the Trash).
+        // they're over, and take the drop only on a target (the Trash, or
+        // an app that opens files).
         DropArea {
           id: dockDrop
           anchors.fill: parent
@@ -2659,8 +2891,11 @@ Item {
             root.zoomScreen = dockWindow.screenName
             root.zoomPointer = m
             var i = root.cellAtMain(m, dockWindow.screenName)
-            root.dndTarget = root.dropKind(i) !== "" ? i : -1
-            if (root.dndTarget >= 0) drag.accept(Qt.MoveAction)
+            var kind = root.dropKind(i)
+            root.dndTarget = kind !== "" ? i : -1
+            // Opening a file is a copy, never a move: some sources delete
+            // what was moved.
+            if (kind !== "") drag.accept(kind === "open" ? Qt.CopyAction : Qt.MoveAction)
             else drag.accepted = false
           }
           function leave() {
@@ -2674,14 +2909,15 @@ Item {
             root.activeScreen = dockWindow.screenName
             track(drag)
             // Entry is always taken, or the moves that follow never come.
-            drag.accept(Qt.MoveAction)
+            if (root.dndTarget < 0) drag.accept(Qt.CopyAction)
           }
           onPositionChanged: function(drag) { if (counted) track(drag) }
           onExited: leave()
           onDropped: function(drop) {
-            var kind = root.dropKind(root.dndTarget)
+            var target = root.dndTarget
+            var kind = root.dropKind(target)
             leave()
-            if (kind === "trash" && root.trashUrls(drop.urls)) drop.accept(Qt.MoveAction)
+            if (root.dropOn(target, drop.urls)) drop.accept(kind === "open" ? Qt.CopyAction : Qt.MoveAction)
             else drop.accepted = false
           }
           Component.onDestruction: leave()

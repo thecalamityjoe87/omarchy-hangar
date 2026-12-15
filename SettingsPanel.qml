@@ -1263,6 +1263,10 @@ Item {
 
               { section: "APPS" },
               { key: "unreadBadges", label: "Unread badges from apps", type: "bool", dflt: true },
+              { key: "progressBars", label: "Progress bars from apps", type: "bool", dflt: true },
+              { key: "launchBounce", label: "Bounce icons while apps open", type: "bool", dflt: true },
+              { key: "attentionBounce", label: "Bounce when an app wants attention", type: "bool", dflt: true },
+              { key: "minimizeToIcon", label: "Minimize windows into app icon", type: "bool", dflt: false },
               { key: "clickToMinimize", label: "Click a focused app to minimize it", type: "bool", dflt: false },
 
               { section: "WINDOW PREVIEWS" },

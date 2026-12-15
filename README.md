@@ -41,6 +41,9 @@ icons to reorder, and drag across the divider to pin or unpin. App icons
 can be colorized to the theme accent so arbitrary apps sit next to your
 curated glyphs as one set.
 
+Drop files on an app's icon to open them in it. Apps that don't open files,
+such as a terminal or a music player, refuse the drop.
+
 Multiple windows of one app collapse to a single icon; the running marker
 shows one dot or dash per window, up to three.
 Holding the pointer over a running icon for a beat opens a vertical stack of
@@ -200,9 +203,13 @@ Settings on the plugin entry:
 | `hideOnLaunch` | Hide the dock after activating an item |
 | `showWhenEmpty` | Still reveal when there are no items |
 | `intellihide` | Keep the dock up unless a window overlaps it |
+| `minimizeToIcon` | macOS's "Minimize windows into application icon". Off (the default), each minimized window waits as a thumbnail before the Trash and a click on it brings it back; on, only the app's own icon stands for it. Either way, clicking an app's icon prefers a window that isn't minimized |
 | `clickToMinimize` | Clicking the icon of the app already in focus minimizes its window (Omarchy's minimize) |
 | `previewUnfocusedOnly` | Hovering an app only opens its window previews when none of its windows is in focus |
 | `unreadBadges` | Show apps' own unread counts on their icons (default on), from the Unity LauncherEntry D-Bus API that Telegram, KDE apps, Electron apps and others send. Read by [scripts/unread-badges.py](scripts/unread-badges.py) (needs python-gobject) |
+| `progressBars` | Show a progress bar on an app's icon during a download, copy or other long job (default on), for apps that report it through the same API |
+| `launchBounce` | Bounce an app's icon from the click until its window opens (default on). Stops after 8 seconds if no window appears |
+| `attentionBounce` | Bounce an app's icon once when it asks for attention and isn't in focus (default on) |
 | `style`, `glassOpacity` | `"solid"` (default) or `"glass"` — the shell's glassy look, as on a glassy bar: the theme's bar background at `glassOpacity` (default 0.35) with Hyprland's blur behind it (needs [hypr/hangar.lua](hypr/hangar.lua)) |
 | `showAppGrid`, `appGridCommand` | An app-grid icon at the start. By default it opens the dock's own app grid: Omarchy's built-in dock grid (search, arrow keys, Enter; right-click to keep an app in the dock or uninstall it; drag an app onto the dock to pin it). Set `appGridCommand` to run another launcher instead. `omarchy-shell thecalamityjoe87.hangar apps` toggles the grid, for a keybinding or the Omarchy menu (see below) |
 | `autoSize`, `iconFill` | Measure every icon's painted area and scale it so artwork from different icon sets looks the same size (default on; `iconFill` is the share of the slot the artwork fills, default 0.82). A per-item `iconScale` opts that item out |
@@ -353,7 +360,9 @@ hypr/       hangar.lua — blur and layer rules for Hyprland
 config/     shell.dock.json — the starter dock entry for shell.json
 scripts/    dev-watch.sh — reload the shell while editing; icon-index.sh and
             icon-extent.sh — the dock's icon lookup and sizing;
-            restore-minimized.sh — bring a minimized window back
+            restore-minimized.sh — bring a minimized window back;
+            unread-badges.py — badges and progress from apps; file-apps.py —
+            which apps open files dropped on them
 AppGrid.qml, AppSearch.js
             Omarchy's app grid and app search, copied from Omarchy (MIT)
 AppLibrary.qml
