@@ -88,12 +88,12 @@ Item {
       root.dragging = true
     }
     root.dragPoint = point
-    if (root.dock) root.dock.moveExternalDrag(panel.screen, point.x, point.y)
+    if (root.dock) root.dock.moveExternalDrag(panel.screen, point.x, point.y, entry)
   }
 
   function dropDrag() {
     var entry = root.dragEntry
-    if (entry && root.dock) root.dock.dropExternalDrag(panel.screen, root.dragPoint.x, root.dragPoint.y, String(entry.id || ""))
+    if (entry && root.dock) root.dock.dropExternalDrag(panel.screen, root.dragPoint.x, root.dragPoint.y, entry)
     root.close()
   }
 
@@ -474,8 +474,11 @@ Item {
         }
       }
     }
-    // The dragged app's icon, under the pointer.
+    // The dragged app's icon, under the pointer; dock sized over the gap it
+    // would drop into.
     Image {
+      scale: root.dock && root.dock.pinArmed ? root.dock.slot * 0.7 / root.iconSize : 1
+      Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
       visible: root.dragging && !!root.dragEntry
       x: root.dragPoint.x - width / 2
       y: root.dragPoint.y - height / 2

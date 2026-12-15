@@ -17,6 +17,9 @@ Item {
   // The output this copy of the dock lives on, so hover can say where the
   // label pill belongs.
   required property string screenName
+  // That copy's window, for placing the cell on the screen.
+  required property var hostWindow
+  readonly property alias artItem: art
   required property var modelData
   required property int index
 
@@ -115,6 +118,7 @@ Item {
   x: dock.vertical ? 0 : pos
   y: dock.vertical ? pos : 0
   z: dragged ? 10 : 0
+  opacity: dock.hiddenIndex === cell.index ? 0 : 1
   scale: zoomScale
   transformOrigin: dock.edge === "bottom" ? Item.Bottom : dock.edge === "top" ? Item.Top
                  : dock.edge === "left" ? Item.Left : Item.Right
@@ -286,7 +290,9 @@ Item {
         // Snapped to device pixels, so a scaled display can use its half steps.
         readonly property real dpr: cell.Window.window ? cell.Window.window.devicePixelRatio : 1
         readonly property real square: Math.round(parent.size * 0.185 * dpr) / dpr
-        property color tint: Commons.Color.bar.text
+        property color tint: cell.dock.appGridThemed ? cell.dock.iconMain : Commons.Color.bar.text
+        // Themed, the squares drop the icon set's hard shadow.
+        readonly property real shadowDrop: Math.max(1, Math.round(parent.size * 0.02 * dpr) / dpr)
         Behavior on tint { ColorAnimation { duration: 250; easing.type: Easing.OutCubic } }
 
         anchors.centerIn: parent
@@ -295,11 +301,26 @@ Item {
 
         Repeater {
           model: 9
-          delegate: Rectangle {
-            width: parent.square
-            height: parent.square
-            radius: Math.max(1, Math.round(parent.square * 0.2))
-            color: parent.tint
+          delegate: Item {
+            id: gridSquare
+            readonly property Item grid: parent
+            width: grid ? grid.square : 0
+            height: width
+
+            Rectangle {
+              visible: cell.dock.appGridThemed
+              y: gridSquare.grid ? gridSquare.grid.shadowDrop : 0
+              width: parent.width
+              height: parent.height
+              radius: face.radius
+              color: cell.dock.iconShadow
+            }
+            Rectangle {
+              id: face
+              anchors.fill: parent
+              radius: Math.max(1, Math.round(width * 0.2))
+              color: gridSquare.grid ? gridSquare.grid.tint : "transparent"
+            }
           }
         }
       }
@@ -381,8 +402,6 @@ Item {
         width: Math.round(thumb.aspect >= 1 ? thumb.width : thumb.height * thumb.aspect)
         height: Math.round(thumb.aspect >= 1 ? thumb.width / thumb.aspect : thumb.height)
         color: Commons.Color.background
-        border.width: 1
-        border.color: iconHover.hovered ? Commons.Color.accent : Util.alpha(Commons.Color.popups.text, 0.35)
 
         ScreencopyView {
           id: shot
@@ -396,9 +415,25 @@ Item {
           layer.mipmap: true
           layer.textureSize: Qt.size(Math.max(1, Math.round(width * 6)), Math.max(1, Math.round(height * 6)))
         }
+
+        // Over the picture, not around it: at a fractional scale or zoom the
+        // picture's edges land between pixels and would cover part of it.
+        Rectangle {
+          anchors.fill: parent
+          color: "transparent"
+          antialiasing: true
+          border.pixelAligned: false
+          border.width: iconHover.hovered ? 1.5 : 1
+          border.color: iconHover.hovered ? Commons.Color.accent : Util.alpha(Commons.Color.popups.text, 0.35)
+        }
       }
 
-      Image {
+      Item {
+        id: appBadge
+        readonly property var pinned: cell.win ? cell.dock.pinnedItemFor(cell.win.appId) : null
+        readonly property var appEntry: !cell.win ? null
+          : (pinned && cell.dock.desktopEntry(pinned)) || cell.dock.entryForApp(cell.win.appId)
+        readonly property string glyph: pinned && pinned.glyph ? String(pinned.glyph) : ""
         readonly property int size: Math.round(thumb.width * (thumb.ready ? 0.46 : 0.9))
         anchors.right: parent.right
         anchors.bottom: parent.bottom
@@ -406,13 +441,41 @@ Item {
         anchors.bottomMargin: thumb.ready ? 0 : Math.round((parent.height - size) / 2)
         width: size
         height: size
-        source: cell.win ? cell.dock.itemIcon({}, cell.dock.entryForApp(cell.win.appId)) : ""
-        sourceSize.width: cell.dock.slot * 2
-        sourceSize.height: cell.dock.slot * 2
-        fillMode: Image.PreserveAspectFit
-        asynchronous: true
-        smooth: true
-        mipmap: true
+
+        TintedIcon {
+          visible: appBadge.glyph === ""
+          anchors.fill: parent
+          source: cell.win && visible ? cell.dock.itemIcon(appBadge.pinned || {}, appBadge.appEntry) : ""
+          sourceOversample: cell.dock.slot * 2
+          tinted: appBadge.pinned && typeof appBadge.pinned.tint === "boolean" ? appBadge.pinned.tint
+                : appBadge.pinned ? cell.dock.tintIcons : cell.dock.tintRunning
+          ink: cell.dock.glyphColor
+        }
+
+        // A bare glyph would get lost against the picture, so it sits on a
+        // chip of the dock's own background.
+        Rectangle {
+          visible: appBadge.glyph !== ""
+          anchors.fill: parent
+          radius: Math.round(width * 0.2)
+          color: Commons.Color.popups.background
+
+          TextMetrics {
+            id: badgeInk
+            font.family: Style.font.family
+            font.pixelSize: 100
+            text: appBadge.glyph
+          }
+          Text {
+            anchors.centerIn: parent
+            text: appBadge.glyph
+            color: cell.dock.glyphColor
+            font.family: Style.font.family
+            // Sized by its ink, which varies a lot from glyph to glyph.
+            font.pixelSize: Math.max(1, Math.round(appBadge.size * 0.78 * 100
+              / Math.max(1, badgeInk.tightBoundingRect.width, badgeInk.tightBoundingRect.height)))
+          }
+        }
       }
     }
 
@@ -478,7 +541,8 @@ Item {
   // the menu the pointer roams freely in every direction.
   DragHandler {
     id: dragHandler
-    enabled: !cell.isDivider && !cell.isFixed && !cell.sweeping
+    enabled: !cell.isDivider && !cell.sweeping
+      && (!cell.isFixed || (cell.isStack && cell.dock.dragToRemove))
     target: null
     xAxis.enabled: !(cell.holdMenu && cell.dock.vertical)
     yAxis.enabled: !(cell.holdMenu && !cell.dock.vertical)
@@ -657,6 +721,8 @@ Item {
     id: indicator
     readonly property bool line: cell.dock.runningIndicator === "line"
     readonly property int marks: Math.min(cell.wins.length, 3)
+    // Open windows come first; the marks after them are minimized ones, dimmed.
+    readonly property int openWins: cell.wins.filter(function (w) { return !cell.dock.isMinimized(w) }).length
     // Centered on the icon as drawn, not the slot: both get rounded to whole
     // pixels, and a box and marker of different parity land half a pixel
     // apart, visible at fractional scales. Icon boxes are always even (see
@@ -697,6 +763,8 @@ Item {
         height: cell.dock.vertical ? indicator.markAlong : indicator.across
         radius: indicator.line ? 1 : 2.5
         color: Commons.Color.accent
+        opacity: index < indicator.openWins ? 1 : 0.4
+        Behavior on opacity { NumberAnimation { duration: 160 } }
       }
     }
   }

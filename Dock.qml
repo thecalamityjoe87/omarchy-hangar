@@ -274,35 +274,104 @@ Item {
     appLibrary.launch(entry.id, appLibrary.entryName(entry))
   }
 
-  // An app dragged out of the grid: the dock comes up while it is carried,
-  // and a drop on the dock's edge of the screen pins it.
+  // An app dragged out of the grid: the dock comes up while it is carried.
+  // At the dock's edge of the screen a gap opens among the pinned icons and
+  // follows the pointer, and letting go pins the app there. One that is
+  // pinned already opens none.
   property bool externalDrag: false
+  property string externalId: ""
+  property var externalEntry: null
+  property int pinGap: -1            // display index, -1 closed
+  property int pinnedAlready: -1     // the app's own cell, while over the dock
+  property bool pinPending: false    // dropped; the config is being written
+  readonly property bool pinArmed: pinGap >= 0 && !pinPending
 
-  function moveExternalDrag(screen, x, y) {
+  function moveExternalDrag(screen, x, y, entry) {
     if (!externalDrag) {
+      closePinGap()
       externalDrag = true
+      externalEntry = entry || null
+      externalId = entry ? String(entry.id || "") : ""
       held = true
       root.open()
     }
+    if (pinPending) return
+    var win = onDockEdge(screen, x, y) ? dockWindowOn(screen) : null
+    if (!win || !externalId) {
+      pinGap = -1
+      pinnedAlready = -1
+      return
+    }
+    zoomScreen = win.screenName
+    var have = pinnedIndexOf(externalId)
+    if (have >= 0) {
+      pinnedAlready = displayItems.indexOf(items[have])
+      return
+    }
+    // Opening the gap moves the row, so it is open before the row is
+    // measured: the same pointer then always gives the same place.
+    if (pinGap < 0) pinGap = leadFixed
+    var start = win.toScreen(win.rowBase, win.rowBase)
+    pinGap = pinPlaceAt(vertical ? y - start.y : x - start.x)
   }
+
+  // The place among the pinned icons whose gap is nearest `m`, along the
+  // resting row.
+  function pinPlaceAt(m) {
+    var best = leadFixed
+    var near = Infinity
+    for (var i = leadFixed; i <= leadFixed + shownItems.length; i++) {
+      var d = Math.abs(flowStart(i) + slot / 2 - m)
+      if (d < near) { near = d; best = i }
+    }
+    return best
+  }
+
+  function onDockEdge(screen, x, y) {
+    var h = screen ? screen.height : 0
+    var w = screen ? screen.width : 0
+    var reach = cardCross + edgeGap + Style.space(24)
+    return edge === "top" ? y <= reach
+      : edge === "left" ? x <= reach
+      : edge === "right" ? x >= w - reach
+      : y >= h - reach
+  }
+
+  function dockWindowOn(screen) {
+    var name = String(screen ? screen.name : "")
+    var all = dockWindows.instances
+    for (var i = 0; i < all.length; i++) if (all[i].screenName === name) return all[i]
+    return null
+  }
+
+  function closePinGap() {
+    pinGap = -1
+    pinnedAlready = -1
+    pinPending = false
+    pinPendingTimeout.stop()
+  }
+  Timer { id: pinPendingTimeout; interval: 3000; onTriggered: root.closePinGap() }
 
   function endExternalDrag() {
     if (!externalDrag) return
     externalDrag = false
+    if (!pinPending) closePinGap()
     held = false
     if (!wantOpen) hideTimer.restart()
   }
 
-  function dropExternalDrag(screen, x, y, desktopId) {
-    var h = screen ? screen.height : 0
-    var w = screen ? screen.width : 0
-    var reach = cardCross + edgeGap + Style.space(24)
-    var onEdge = edge === "top" ? y <= reach
-      : edge === "left" ? x <= reach
-      : edge === "right" ? x >= w - reach
-      : y >= h - reach
+  function dropExternalDrag(screen, x, y, entry) {
+    moveExternalDrag(screen, x, y, entry)
+    if (pinArmed) {
+      // The items[] place of the icon the gap is in front of, else the end.
+      var at = items.indexOf(displayItems[pinGap])
+      Util.execDetached(configCmd + " pin " + Util.shellQuote(appLibrary.normalizeDesktopId(externalId))
+        + (at >= 0 ? " " + at : ""))
+      // Hold the slot, filled, until the icon itself takes it.
+      pinPending = true
+      pinPendingTimeout.restart()
+    }
     endExternalDrag()
-    if (onEdge) setPinned(desktopId, true)
   }
 
   WindowStack {
@@ -512,6 +581,9 @@ Item {
     if (!same) {
       displayItems = out
       displayRev++
+      finishRemoval()
+      if (stackPending) closeStackGap()
+      if (pinPending) closePinGap()
     }
   }
   // How many times the cells have been rebuilt; in `state`, for checking
@@ -553,16 +625,113 @@ Item {
     // pointer motion that got us here was never in doubt.
     contextMenu.close()
     windowStack.close()
+    folderStack.close()
+    finishRemoval()
+    held = true   // the pointer may leave the dock mid-drag
     var r = mainCoord(cell, sceneX, sceneY)
     dragGrabD = r - (vertical ? cell.y : cell.x)
     dragPointer = r
     dragIndex = cell.index
     hoveredLabel = ""
     hoveredScreen = ""
+
+    if (!canDragOff(displayItems[cell.index])) return
+    var c = cell.mapToItem(null, cell.width / 2, cell.height / 2)
+    dragOffsetX = sceneX - c.x
+    dragOffsetY = sceneY - c.y
+    dragGhost.ready(cell.hostWindow.modelData, slot)
+    cell.artItem.grabToImage(function (result) {
+      root.dragShot = result   // the URL is only good while this is held
+      dragGhost.source = result.url
+    }, Qt.size(slot * 3, slot * 3))
   }
 
   function updateDrag(cell, sceneX, sceneY) {
     dragPointer = mainCoord(cell, sceneX, sceneY)
+    if (dragGhost.mode !== "ready" && dragGhost.mode !== "carry") return
+
+    var across = vertical ? sceneX : sceneY
+    var away = edgeFirst ? across - cardInnerFace : cardInnerFace - across
+    var to = cell.hostWindow.toScreen(sceneX - dragOffsetX, sceneY - dragOffsetY)
+    dragGhost.moveTo(to.x, to.y)
+    if (!dragOff && away > slot * 0.6) {
+      var from = restingCenter(cell)
+      dragOff = true
+      dragGhost.carryFrom(from.x, from.y)
+      dragArm.restart()
+    } else if (dragOff && away < slot * 0.2) {
+      // Back over the dock: an ordinary drag again.
+      dragOff = false
+      dragArm.stop()
+      dragGhost.armed = false
+      dragGhost.mode = "ready"
+    }
+  }
+
+  // ------------------------------------------------------ drag to remove
+  //
+  // `dragToRemove` (default on): pulling a pinned item or a folder stack off
+  // the dock and letting go removes it, as on macOS — after a short wait, so
+  // a careless reorder doesn't. Let go sooner and it flies back. A running
+  // app keeps its icon, in the running section. The icon under the pointer
+  // and its end are DragGhost.qml.
+  readonly property bool dragToRemove: flag("dragToRemove", true)
+  property bool dragOff: false
+  property real dragOffsetX: 0
+  property real dragOffsetY: 0
+  property var dragShot: null
+  property var testGrab: null   // IPC drag: where it took hold
+  // The cell the ghost stands in for, drawn empty: while it's off the dock,
+  // flying back, or removed but not yet gone from the config.
+  property int awayIndex: -1
+  readonly property int hiddenIndex: dragOff ? dragIndex : awayIndex
+
+  function canDragOff(item) {
+    return dragToRemove && Util.isPlainObject(item)
+      && (item.__fixed === "stack" || items.indexOf(item) >= 0)
+  }
+
+  // Where a cell sits when nothing is dragged or zoomed, on the screen.
+  function restingCenter(cell) {
+    var x = 0
+    for (var i = 0; i < cell.index; i++) x += cellSize(displayItems[i]) + gap
+    var along = cell.hostWindow.rowBase + x + cellSize(displayItems[cell.index]) / 2
+    var across = cardCrossPos + cardCross / 2
+    return vertical ? cell.hostWindow.toScreen(across, along) : cell.hostWindow.toScreen(along, across)
+  }
+
+  Timer { id: dragArm; interval: 300; onTriggered: if (root.dragOff) dragGhost.armed = true }
+
+  // The config has caught up (or never will): draw every cell again.
+  function finishRemoval() {
+    awayIndex = -1
+    removalTimeout.stop()
+  }
+  Timer { id: removalTimeout; interval: 4000; onTriggered: root.awayIndex = -1 }
+
+  // A drag ended off the dock.
+  function dropOff(index) {
+    var item = displayItems[index]
+    var cell = cellAt(index)
+    awayIndex = index
+    removalTimeout.restart()
+    if (dragGhost.armed) {
+      dragGhost.shatter()
+      if (item.__fixed === "stack") removeStack(item.__stack)
+      else requestUnpin(item)
+    } else if (cell) {
+      var home = restingCenter(cell)
+      dragGhost.flyBack(home.x, home.y)
+    } else {
+      dragGhost.stop()
+      finishRemoval()
+    }
+  }
+
+  DragGhost {
+    id: dragGhost
+    dock: root
+    onLanded: root.finishRemoval()
   }
 
   // Insertion slot among the un-dragged cells, from the dragged cell's
@@ -571,6 +740,8 @@ Item {
   // oscillate).
   readonly property int dropIndex: {
     if (!dragging) return -1
+    // Off the dock its place is held for it; a stack has only the one place.
+    if (dragOff || displayItems[dragIndex].__fixed) return dragIndex
     var draggedCenter = dragPointer - dragGrabD + cellSize(displayItems[dragIndex]) / 2
     var x = 0
     var flow = 0
@@ -596,6 +767,7 @@ Item {
     var dw = dragging ? cellSize(displayItems[dragIndex]) + gap : 0
     for (var i = 0; i < displayItems.length; i++) {
       if (i === dragIndex) { xs[i] = 0; continue }
+      if (i === gapIndex) x += slot + gap
       xs[i] = x + (dragging && flow >= dropIndex ? dw : 0)
       x += cellSize(displayItems[i]) + gap
       flow++
@@ -607,7 +779,14 @@ Item {
     if (!dragging) return
     var s = dragIndex
     var t = dropIndex
+    var off = dragOff
+    dragArm.stop()
+    if (off) dropOff(s)   // before the state it reads is cleared
+    else dragGhost.stop()
+    dragOff = false
     dragIndex = -1
+    releasePopup()
+    if (off) return
 
     var item = displayItems[s]
     if (!Util.isPlainObject(item) || item.__fixed) return
@@ -653,7 +832,14 @@ Item {
     }
   }
 
-  function cancelDrag() { dragIndex = -1 }
+  function cancelDrag() {
+    if (!dragging) return
+    dragArm.stop()
+    dragGhost.stop()
+    dragOff = false
+    dragIndex = -1
+    releasePopup()
+  }
 
   // ------------------------------------------------------ conditional items
   //
@@ -792,6 +978,9 @@ Item {
   // hovered control lights up elsewhere in the shell; in "themed" it keeps its
   // color, as the artwork does.
   readonly property bool glyphsMatchIcons: root.config.glyphColor === "themed"
+  // The app grid button, likewise: "text" (the bar's text color) or "themed".
+  readonly property bool appGridThemed: root.config.appGridColor === "themed"
+  readonly property bool usesIconPalette: glyphsMatchIcons || appGridThemed
   readonly property color glyphColor: glyphsMatchIcons ? iconMain
     : root.config.glyphColor === "accent" ? Commons.Color.accent : Commons.Color.popups.text
   readonly property color glyphHoverColor: glyphsMatchIcons ? iconMain : Commons.Color.accent
@@ -822,11 +1011,11 @@ Item {
   }
 
   function loadIconPalette() {
-    if (!glyphsMatchIcons) return
+    if (!usesIconPalette) return
     if (iconPaletteProc.running) iconPaletteProc.again = true
     else iconPaletteProc.running = true
   }
-  onGlyphsMatchIconsChanged: loadIconPalette()
+  onUsesIconPaletteChanged: loadIconPalette()
   Connections {
     target: Commons.Color
     function onAccentChanged() { root.loadIconPalette() }
@@ -1121,6 +1310,15 @@ Item {
   }
 
   function entryForApp(appId) { return appId ? running.entryFor(appId) : null }
+
+  // The pinned item a window belongs to, or null: its thumbnail wears the
+  // same glyph, icon and tint as the item does in the dock.
+  function pinnedItemFor(appId) {
+    if (!appId) return null
+    for (var i = 0; i < items.length; i++)
+      if (running.matchKeys(items[i]).some(function (k) { return running.idMatch(k, appId) })) return items[i]
+    return null
+  }
 
   // Focus a window. A minimized one (on special:minimized) is moved back to
   // the focused monitor's workspace first, as omarchy.dock does, so Hyprland
@@ -1567,19 +1765,162 @@ Item {
          : kind === "open" ? openDropped(displayItems[i], urls) : false
   }
 
+  // ------------------------------------------------- dropping a folder in
+  //
+  // A folder dragged over the dock opens a gap among the stacks, before the
+  // Trash, and dropping it there makes it a stack (turning stacks on if they
+  // were off). The gap is open for as long as the folder is over the dock,
+  // so the Trash is a clear slot away, and follows the pointer along the
+  // stacks. A folder that is a stack already opens none.
+  property var dndFolders: []
+  property int stackGap: -1          // place among the stacks, -1 closed
+  property bool dndOverStack: false  // letting go now would add it
+  property bool stackPending: false  // dropped; the config is being written
+
+  // Where the stacks are, or would be: at the first stack, minimized window
+  // or Trash, else the end.
+  readonly property int stackStart: {
+    for (var i = 0; i < displayItems.length; i++) {
+      var it = displayItems[i]
+      if (Util.isPlainObject(it) && it.__fixed && it.__fixed !== "apps") return i
+    }
+    return displayItems.length
+  }
+  readonly property int stackCount: displayItems.filter(function (it) {
+    return Util.isPlainObject(it) && it.__fixed === "stack" }).length
+  readonly property int stackGapIndex: stackGap < 0 ? -1 : stackStart + stackGap
+  // The open gap, whichever drag opened it.
+  readonly property int gapIndex: pinGap >= 0 ? pinGap : stackGapIndex
+  readonly property real gapPos: flowStart(Math.max(0, gapIndex))
+
+  // Where cell `i` starts along the resting row, gap aside.
+  function flowStart(i) {
+    var x = 0
+    for (var k = 0; k < i && k < displayItems.length; k++) x += cellSize(displayItems[k]) + gap
+    return x
+  }
+
+  // Only the disk can say which of the dragged paths are folders.
+  Process {
+    id: folderProbe
+    property var found: []
+    stdout: SplitParser { onRead: function (line) { if (line) folderProbe.found.push(line) } }
+    onStarted: found = []
+    onExited: if (root.dndOverDock) root.openStackGap(found)
+  }
+  function probeFolders(urls) {
+    if (stackPending) return
+    var paths = localPaths(urls)
+    if (paths.length === 0 || folderProbe.running) return
+    folderProbe.command = ["bash", "-c", "for p; do [[ -d $p && $p != *$'\\n'* ]] && printf '%s\\n' \"$p\"; done; :", "bash"].concat(paths)
+    folderProbe.running = true
+  }
+
+  function openStackGap(folders) {
+    dndFolders = newStacks(folders)
+    if (dndFolders.length > 0) stackGap = stackCount
+  }
+  function closeStackGap() {
+    stackGap = -1
+    stackPending = false
+    dndOverStack = false
+    dndFolders = []
+    stackPendingTimeout.stop()
+  }
+  Timer { id: stackPendingTimeout; interval: 3000; onTriggered: root.closeStackGap() }
+
+  // The folders that aren't stacks yet.
+  function newStacks(paths) {
+    var have = showStacks ? stacks.map(function (s) { return s.path }) : []
+    return paths.filter(function (p, i) { return have.indexOf(p) < 0 && paths.indexOf(p) === i })
+  }
+
+  // Add folders as stacks, at place `at` among them (the end if omitted).
+  function addStacks(paths, at) {
+    var fresh = newStacks(paths)
+    if (fresh.length === 0) return false
+    // With stacks off, only a list the user made is kept, not the default.
+    var list = showStacks || Array.isArray(config.stacks) ? stackConfigs.slice() : []
+    list = list.filter(function (s) { return fresh.indexOf(expandPath(Util.isPlainObject(s) ? s.path : s)) < 0 })
+    var where = list.length
+    if (showStacks && at !== undefined && at < stackCount) where = displayItems[stackStart + at].__stack
+    var added = fresh.map(function (p) {
+      return { path: p === homeDir ? "~" : p.indexOf(homeDir + "/") === 0 ? "~" + p.slice(homeDir.length) : p }
+    })
+    list = list.slice(0, where).concat(added, list.slice(where))
+    Util.execDetached(configCmd + " set stacks " + Util.shellQuote(JSON.stringify(list))
+      + (showStacks ? "" : " && " + configCmd + " set showStacks true"))
+    return true
+  }
+
+  // Choose folders with the desktop's file chooser instead.
+  function pickStackFolder() { if (!folderPicker.running) folderPicker.running = true }
+  Process {
+    id: folderPicker
+    property var found: []
+    command: ["python3", "-I", root.pluginDir + "/scripts/pick-folder.py", "Add a folder to the dock"]
+    stdout: SplitParser { onRead: function (line) { if (line) folderPicker.found.push(line) } }
+    onStarted: found = []
+    onExited: root.addStacks(found)
+  }
+
+  // A file drag at `m` along the resting row: work out what it's over and
+  // return what a drop would do, "stack" or a dropKind.
+  function dndMove(m, screenName) {
+    zoomScreen = screenName
+    zoomPointer = m
+    if (stackGap >= 0 && !stackPending) {
+      var at = Math.floor((m - flowStart(stackStart) + gap / 2) / (slot + gap))
+      dndOverStack = at >= 0 && at <= stackCount
+      if (dndOverStack) {
+        stackGap = at
+        dndTarget = -1
+        return "stack"
+      }
+    }
+    var i = cellAtMain(m, screenName)
+    var kind = dropKind(i)
+    dndTarget = kind !== "" ? i : -1
+    return kind
+  }
+
+  function dndLeave() {
+    dndTarget = -1
+    dndOverDock = false
+    if (!stackPending) closeStackGap()
+  }
+
+  // Let go: "stack", "open", "trash", or "" if nothing was done.
+  function dndDrop(urls) {
+    var target = dndTarget
+    var kind = dndOverStack ? "stack" : dropKind(target)
+    var done
+    if (kind === "stack") {
+      done = addStacks(dndFolders, stackGap)
+      // Hold the slot, filled, until the stack itself takes it.
+      if (done) { stackPending = true; dndOverStack = false; stackPendingTimeout.restart() }
+    } else done = dropOn(target, urls)
+    dndLeave()
+    return done ? kind : ""
+  }
+
   // Local paths from dropped URLs, minus anything that must never go to
   // the Trash in one drop: the filesystem root, the home folder, or a
   // folder holding it.
   function droppedPaths(urls) {
+    return localPaths(urls).filter(function (p) {
+      return p !== "/" && p !== homeDir && (homeDir + "/").indexOf(p + "/") !== 0
+    })
+  }
+
+  function localPaths(urls) {
     var out = []
     for (var i = 0; i < (urls || []).length; i++) {
       var u = String(urls[i])
       if (u.indexOf("file://") !== 0) continue
       var p = u.slice(7).replace(/^localhost/, "")
       try { p = decodeURIComponent(p) } catch (e) { continue }
-      p = p.replace(/\/+$/, "")
-      if (p === "" || p === homeDir || (homeDir + "/").indexOf(p + "/") === 0) continue
-      out.push(p)
+      out.push(p.replace(/\/+$/, "") || "/")
     }
     return out
   }
@@ -1612,7 +1953,7 @@ Item {
   property string zoomScreen: ""
   property bool zoomHover: false
   readonly property bool zoomWanted: magnify && magnifyAmount > 0 && (zoomHover || dndOverDock)
-    && !dragging && !externalDrag && !menuOpen && !folderOpen && !settingsOpen
+    && gapIndex < 0 && !dragging && !externalDrag && !menuOpen && !folderOpen && !settingsOpen
   // Eases in and out as the pointer arrives and leaves; drops at once when a
   // drag starts, so the drag picks up from resting positions.
   property real zoomLevel: zoomWanted ? 1 : 0
@@ -1638,6 +1979,7 @@ Item {
     for (var i = 0; i < n; i++) {
       var it = list[i]
       var w = cellSize(it)
+      if (i === gapIndex) x += slot + gap
       var sc = 1
       if (lvl > 0 && Util.isPlainObject(it) && it.spacer !== true && it.__divider !== true) {
         var d = Math.abs(x + w / 2 - p)
@@ -1783,7 +2125,7 @@ Item {
     var total = 0
     var list = displayItems
     for (var i = 0; i < list.length; i++) total += cellSize(list[i])
-    return total + Math.max(0, list.length - 1) * gap
+    return total + Math.max(0, list.length - 1) * gap + (gapIndex >= 0 ? slot + gap : 0)
   }
 
   // Content-sized card. `cardMain` runs along the edge, `cardCross` out
@@ -2153,6 +2495,48 @@ Item {
       root.activate(item, root.desktopEntry(item))
       return "ok"
     }
+
+    // Drag a display slot (1-based) by (dx, dy) from its center, in steps as
+    // the pointer would; `dragEnd` lets go.
+    function drag(slot: string, dx: string, dy: string): string {
+      var i = Math.round(Number(slot)) - 1
+      var cell = i >= 0 && i < root.displayItems.length ? root.cellAt(i) : null
+      if (!cell) return "no such slot"
+      var c = root.vertical ? { x: root.cardCrossPos + root.cardCross / 2, y: cell.hostWindow.rowBase + root.cellPos[i] + cell.height / 2 }
+                            : { x: cell.hostWindow.rowBase + root.cellPos[i] + cell.width / 2, y: root.cardCrossPos + root.cardCross / 2 }
+      if (!root.dragging) {
+        root.testGrab = c
+        root.beginDrag(cell, c.x, c.y)
+      }
+      root.updateDrag(cell, root.testGrab.x + Number(dx), root.testGrab.y + Number(dy))
+      return dragGhost.mode || "on dock"
+    }
+    function dragEnd(): string { root.endDrag(); return dragGhost.mode || "done" }
+
+    // A file drag over the dock without the pointer: at `m` px along the
+    // row from its start; `dndDrop` lets go, `dndLeave` moves away.
+    function dndOver(url: string, m: string): string {
+      if (!root.dndOverDock) {
+        root.dndOverDock = true
+        root.probeFolders([url])
+      }
+      var kind = root.dndMove(Number(m), root.activeScreen || String(Quickshell.screens[0].name))
+      return JSON.stringify({ kind: kind, gap: root.stackGap, start: root.flowStart(root.stackStart), pitch: root.slot + root.gap })
+    }
+    function dndDrop(url: string): string { return root.dndDrop([url]) || "nothing" }
+    function dndLeave(): string { root.dndLeave(); return "ok" }
+
+    // Carry an app out of the grid to a point on the screen without the
+    // pointer; `gridDrop` lets go there, `gridCancel` gives up.
+    function gridDrag(id: string, x: string, y: string): string {
+      if (!appGrid.opened) return "grid is closed"
+      var entry = appGrid.apps.find(function (e) { return String(e.id) === id })
+      if (!entry) return "no such app"
+      appGrid.dragTo(entry, Qt.point(Number(x), Number(y)))
+      return JSON.stringify({ gap: root.pinGap, already: root.pinnedAlready })
+    }
+    function gridDrop(): string { appGrid.dropDrag(); return root.pinPending ? "pinning" : "nothing" }
+    function gridCancel(): string { appGrid.close(); return "ok" }
 
     // Drop a file URL on a display slot (1-based, counting rules) without
     // the pointer.
@@ -2738,6 +3122,7 @@ Item {
   // ---------------------------------------------------------------- dock
 
   Variants {
+    id: dockWindows
     model: Quickshell.screens
 
     delegate: PanelWindow {
@@ -2810,6 +3195,13 @@ Item {
       readonly property int zGrow: zoomHere ? Math.ceil((root.zoom.peak - 1) * root.slot) : 0
       // Where the resting row starts along the edge, in window coordinates.
       readonly property int rowBase: cardOffset + Math.round((cardLen - root.contentLength) / 2)
+
+      // A point in this window, in its screen's coordinates.
+      function toScreen(x, y) {
+        var card = root.dockRect(modelData, hyprMonitor, winMain, cardLen, cardOffset)
+        return root.vertical ? { x: x + card.x - root.cardCrossPos, y: y + card.y - cardOffset }
+                             : { x: x + card.x - cardOffset, y: y + card.y - root.cardCrossPos }
+      }
 
       implicitWidth: root.windowWidth
       implicitHeight: root.windowHeight
@@ -2888,25 +3280,21 @@ Item {
           property bool counted: false
           function track(drag) {
             var m = (root.vertical ? drag.y + hitArea.y : drag.x + hitArea.x) - dockWindow.rowBase
-            root.zoomScreen = dockWindow.screenName
-            root.zoomPointer = m
-            var i = root.cellAtMain(m, dockWindow.screenName)
-            var kind = root.dropKind(i)
-            root.dndTarget = kind !== "" ? i : -1
-            // Opening a file is a copy, never a move: some sources delete
-            // what was moved.
-            if (kind !== "") drag.accept(kind === "open" ? Qt.CopyAction : Qt.MoveAction)
+            var kind = root.dndMove(m, dockWindow.screenName)
+            // Only the Trash moves anything: some sources delete what was
+            // moved.
+            if (kind !== "") drag.accept(kind === "trash" ? Qt.MoveAction : Qt.CopyAction)
             else drag.accepted = false
           }
           function leave() {
-            root.dndTarget = -1
-            if (counted) { counted = false; root.dndOverDock = false }
+            if (counted) { counted = false; root.dndLeave() }
           }
           onEntered: function(drag) {
             if (!drag.hasUrls) { drag.accepted = false; return }
             counted = true
             root.dndOverDock = true
             root.activeScreen = dockWindow.screenName
+            root.probeFolders(drag.urls)
             track(drag)
             // Entry is always taken, or the moves that follow never come.
             if (root.dndTarget < 0) drag.accept(Qt.CopyAction)
@@ -2914,10 +3302,9 @@ Item {
           onPositionChanged: function(drag) { if (counted) track(drag) }
           onExited: leave()
           onDropped: function(drop) {
-            var target = root.dndTarget
-            var kind = root.dropKind(target)
-            leave()
-            if (root.dropOn(target, drop.urls)) drop.accept(kind === "open" ? Qt.CopyAction : Qt.MoveAction)
+            var kind = root.dndDrop(drop.urls)
+            counted = false
+            if (kind !== "") drop.accept(kind === "trash" ? Qt.MoveAction : Qt.CopyAction)
             else drop.accepted = false
           }
           Component.onDestruction: leave()
@@ -2984,7 +3371,68 @@ Item {
 
               // The slot itself lives in DockItem.qml; Repeater fills
               // modelData/index, the root comes along explicitly.
-              delegate: DockItem { dock: root; screenName: dockWindow.screenName }
+              delegate: DockItem { dock: root; screenName: dockWindow.screenName; hostWindow: dockWindow }
+            }
+
+            // Where a dragged folder would become a stack, or an app from the
+            // grid be pinned: its own icon in an outlined slot with a plus,
+            // faint until letting go would add it.
+            Item {
+              id: gapSlot
+              readonly property bool pending: root.stackPending || root.pinPending
+              readonly property bool lit: root.dndOverStack || root.pinGap >= 0 || pending
+              visible: root.gapIndex >= 0
+              width: root.slot
+              height: root.slot
+              x: root.vertical ? 0 : root.gapPos
+              y: root.vertical ? root.gapPos : 0
+              Behavior on x { enabled: gapSlot.visible; NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+              Behavior on y { enabled: gapSlot.visible; NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+
+              Rectangle {
+                anchors.fill: parent
+                radius: root.tileRadiusPx
+                color: Util.alpha(Commons.Color.accent, gapSlot.lit ? 0.22 : 0.06)
+                border.width: gapSlot.pending ? 0 : Math.max(1, Style.space(2))
+                border.color: Util.alpha(Commons.Color.accent, gapSlot.lit ? 1 : 0.5)
+                Behavior on color { ColorAnimation { duration: 120 } }
+              }
+              Image {
+                anchors.centerIn: parent
+                width: Math.round(root.slot * 0.7)
+                height: width
+                // The grid's own icon is under the pointer until it's dropped.
+                visible: !root.pinArmed
+                source: root.pinGap >= 0 ? root.itemIcon(null, root.externalEntry)
+                  : root.dndFolders.length > 0 ? root.itemIcon({ icon: root.folderIconName(root.dndFolders[0]) }, null) : ""
+                sourceSize.width: root.slot * 2
+                sourceSize.height: root.slot * 2
+                fillMode: Image.PreserveAspectFit
+                smooth: true
+                mipmap: true
+                opacity: gapSlot.lit ? 1 : 0.45
+                Behavior on opacity { NumberAnimation { duration: 120 } }
+              }
+              Rectangle {
+                visible: !gapSlot.pending
+                width: Math.max(14, Math.round(root.slot * 0.34))
+                height: width
+                radius: width / 2
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.margins: Math.round(-width * 0.12)
+                color: Commons.Color.accent
+                border.width: 1
+                border.color: Commons.Color.popups.background
+                opacity: gapSlot.lit ? 1 : 0.6
+                Text {
+                  anchors.centerIn: parent
+                  text: "󰐕"
+                  color: Commons.Color.popups.background
+                  font.family: Style.font.family
+                  font.pixelSize: Math.round(parent.width * 0.72)
+                }
+              }
             }
           }
         }
@@ -2992,8 +3440,19 @@ Item {
 
       BorderSurface {
         id: tip
-        visible: root.labels && dockWindow.shown && root.hoveredLabel !== ""
-                 && root.hoveredScreen === dockWindow.screenName && !root.dragging
+        // Over a gap a drag opened, it says what dropping does, whether or
+        // not hover labels are on.
+        readonly property bool pinning: root.externalDrag && (root.pinArmed || root.pinnedAlready >= 0)
+        readonly property bool adding: (root.dndOverStack || pinning) && root.zoomScreen === dockWindow.screenName
+        readonly property string appName: root.externalEntry ? appLibrary.entryName(root.externalEntry) : ""
+        readonly property string text: !adding ? root.hoveredLabel
+          : pinning ? (root.pinnedAlready >= 0 ? appName + " is already in the dock" : "Keep " + appName + " in the dock")
+          : root.dndFolders.length > 1 ? "Add " + root.dndFolders.length + " folders as stacks"
+          : "Add " + (String(root.dndFolders[0] || "").split("/").pop() || "folder") + " as a stack"
+        readonly property real center: !adding ? root.hoveredCenter
+          : dockWindow.rowBase + root.slot / 2 + (pinning && root.pinnedAlready >= 0 ? root.flowStart(root.pinnedAlready) : root.gapPos)
+        visible: dockWindow.shown && !root.dragging && (adding
+                 || (root.labels && root.hoveredLabel !== "" && root.hoveredScreen === dockWindow.screenName))
         height: root.labelHeight
         width: Math.round(tipText.implicitWidth + Style.spacing.xxl * 2)
         // Centered on the hovered icon along the edge, clamped so a label
@@ -3001,7 +3460,7 @@ Item {
         // axis it hangs off the card's inward face, in the label band.
         readonly property int along: Math.round(Math.max(Style.spacing.sm,
           Math.min((root.vertical ? dockWindow.height - height : dockWindow.width - width) - Style.spacing.sm,
-                   root.hoveredCenter - (root.vertical ? height : width) / 2)))
+                   center - (root.vertical ? height : width) / 2)))
         // Clear of the icon however far it has grown.
         readonly property int lift: dockWindow.zoomHere ? Math.round((root.zoom.peak - 1) * root.slot) : 0
         readonly property int across: root.edgeFirst
@@ -3018,7 +3477,7 @@ Item {
         Text {
           id: tipText
           anchors.centerIn: parent
-          text: root.hoveredLabel
+          text: tip.text
           color: Commons.Color.tooltip.text
           font.family: Style.font.family
           font.pixelSize: Style.font.bodySmall

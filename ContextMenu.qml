@@ -195,6 +195,7 @@ PopupWindow {
       out.push({ kind: "sep" })
       out.push({ kind: "action", glyph: "󰉋", label: "Open \u201c" + st.label + "\u201d", act: "launch" })
       out.push({ kind: "sep" })
+      out.push({ kind: "action", glyph: "󰐕", label: "Add Another Folder…", act: "add-stack" })
       out.push({ kind: "action", glyph: "󰅖", label: "Remove from Dock", act: "remove-stack" })
       out.push({ kind: "sep" })
       out.push({ kind: "action", glyph: "󰒓", label: "Hangar Settings…", act: "settings", dim: true })
@@ -275,6 +276,7 @@ PopupWindow {
     else if (row.act === "restore") menu.dock.activate(theItem, theEntry)
     else if (row.act === "close-window") { var w = menu.dock.toplevelAt(theItem.address); if (w) w.close() }
     else if (row.act === "stack-opt") menu.dock.setStackOption(theItem.__stack, row.key, row.value)
+    else if (row.act === "add-stack") menu.dock.pickStackFolder()
     else if (row.act === "remove-stack") menu.dock.removeStack(theItem.__stack)
     else if (row.act === "launch") menu.dock.launchNewWindow(theItem, theEntry)
     else if (row.act === "pin") menu.dock.requestPin(theItem)
