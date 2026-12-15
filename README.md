@@ -370,7 +370,8 @@ scripts/    dev-watch.sh — reload the shell while editing; icon-index.sh and
             restore-minimized.sh — bring a minimized window back;
             unread-badges.py — badges and progress from apps; file-apps.py —
             which apps open files dropped on them; pick-folder.py — the folder
-            chooser for stacks
+            chooser for stacks; trash.py — move dropped files to the Trash,
+            never your home folder
 DragGhost.qml
             the icon under the pointer when it's dragged off the dock
 AppGrid.qml, AppSearch.js

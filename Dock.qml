@@ -1906,21 +1906,30 @@ Item {
 
   // Local paths from dropped URLs, minus anything that must never go to
   // the Trash in one drop: the filesystem root, the home folder, or a
-  // folder holding it.
+  // folder holding it. Only the names are looked at here, to refuse the drop
+  // at once; scripts/trash.py checks where they really lead.
   function droppedPaths(urls) {
     return localPaths(urls).filter(function (p) {
       return p !== "/" && p !== homeDir && (homeDir + "/").indexOf(p + "/") !== 0
     })
   }
 
+  // The absolute paths of file URLs on this machine, "." and ".." resolved.
+  // A URL naming another host, or no absolute path, is left out.
   function localPaths(urls) {
     var out = []
     for (var i = 0; i < (urls || []).length; i++) {
-      var u = String(urls[i])
-      if (u.indexOf("file://") !== 0) continue
-      var p = u.slice(7).replace(/^localhost/, "")
-      try { p = decodeURIComponent(p) } catch (e) { continue }
-      out.push(p.replace(/\/+$/, "") || "/")
+      var m = /^file:\/\/(?:localhost)?(\/.*)$/i.exec(String(urls[i]))
+      if (!m) continue
+      var p
+      try { p = decodeURIComponent(m[1]) } catch (e) { continue }
+      if (p.indexOf("\0") >= 0) continue
+      var parts = []
+      p.split("/").forEach(function (part) {
+        if (part === "..") parts.pop()
+        else if (part !== "" && part !== ".") parts.push(part)
+      })
+      out.push("/" + parts.join("/"))
     }
     return out
   }
@@ -1928,8 +1937,7 @@ Item {
   function trashUrls(urls) {
     var paths = droppedPaths(urls)
     if (paths.length === 0) return false
-    Util.execArgv(["bash", "-c",
-      'gio trash -- "$@" || notify-send -a Hangar "Couldn\'t move to Trash" "$*"', "dock"].concat(paths))
+    Util.execArgv(["python3", "-I", pluginDir + "/scripts/trash.py"].concat(paths))
     trashCheck.restartSoon()
     return true
   }
