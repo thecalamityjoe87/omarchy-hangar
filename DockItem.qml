@@ -123,12 +123,16 @@ Item {
   transformOrigin: dock.edge === "bottom" ? Item.Bottom : dock.edge === "top" ? Item.Top
                  : dock.edge === "left" ? Item.Left : Item.Right
   // The slide for drag reordering; the zoom follows the pointer directly.
+  // A new cell is created before the layout has a place for it, so it goes
+  // straight there: sliding, the Trash would cross the whole dock whenever
+  // minimizing a window adds a slot.
+  property bool placed: false
   Behavior on x {
-    enabled: !cell.dragged && !cell.zoomed
+    enabled: cell.placed && !cell.dragged && !cell.zoomed
     NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
   }
   Behavior on y {
-    enabled: !cell.dragged && !cell.zoomed
+    enabled: cell.placed && !cell.dragged && !cell.zoomed
     NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
   }
   // Keep the label over the icon as the zoom moves it.
@@ -140,6 +144,7 @@ Item {
 
   Component.onCompleted: {
     dock.registerCell(cell)
+    Qt.callLater(function() { if (cell) cell.placed = true })
     if (launching && !bounce.running) bounce.start()
   }
   Component.onDestruction: {
@@ -155,6 +160,26 @@ Item {
     width:  cell.dock.vertical ? Math.round(cell.dock.slot * 0.6) : cell.dock.ruleWidth
     height: cell.dock.vertical ? cell.dock.ruleWidth : Math.round(cell.dock.slot * 0.6)
     color: Util.alpha(Commons.Color.popups.text, cell.isDivider ? 0.4 : 0.25)
+  }
+
+  // The shelf carried up behind the part of a magnified tile that rises past
+  // it. Tiles are see-through, so without it that part loses the shelf's tint
+  // (and its blur, which skips anything this faint) and the tile looks cut off
+  // along the shelf's edge. Sizes are in the cell's own, unscaled pixels.
+  Rectangle {
+    readonly property real rise: Math.max(0,
+      (cell.dock.slot * (cell.zoomScale - 1) - (cell.dock.cardCross - cell.dock.slot) / 2) / cell.zoomScale)
+    readonly property real r: Math.min(cell.dock.tileRadiusPx, rise)
+    visible: cell.dock.tiles && !cell.isRule && !cell.dragged && rise > 0
+    x: cell.dock.edge === "left" ? cell.width - rise : 0
+    y: cell.dock.edge === "top" ? cell.height - rise : 0
+    width: cell.dock.vertical ? rise : cell.width
+    height: cell.dock.vertical ? cell.height : rise
+    color: cell.dock.shelfColor
+    topLeftRadius: cell.dock.edge === "bottom" || cell.dock.edge === "right" ? r : 0
+    topRightRadius: cell.dock.edge === "bottom" || cell.dock.edge === "left" ? r : 0
+    bottomLeftRadius: cell.dock.edge === "top" || cell.dock.edge === "right" ? r : 0
+    bottomRightRadius: cell.dock.edge === "top" || cell.dock.edge === "left" ? r : 0
   }
 
   // Tile and artwork share one parent so the hover magnify scales them

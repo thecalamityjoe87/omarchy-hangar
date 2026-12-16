@@ -2184,6 +2184,10 @@ Item {
   // Where along the cross axis, in window coordinates, the card's edge
   // strip and the card itself begin.
   readonly property int hitCross: edgeFirst ? 0 : innerBand
+  // The popup surface, not the raw palette background: a theme that tints its
+  // popups should tint the dock the same way.
+  readonly property color shelfColor: glass ? glassColor
+    : Util.alpha(Commons.Color.popups.background, backgroundOpacity)
   readonly property int cardCrossPos: edgeFirst ? edgeGap : innerBand
   // The inward face of the card: where popups and labels hang off.
   readonly property int cardInnerFace: edgeFirst ? edgeGap + cardCross : innerBand
@@ -3327,10 +3331,7 @@ Item {
           width: root.vertical ? root.cardCross : hitArea.width
           height: root.vertical ? hitArea.height : root.cardCross
           radius: root.cardRadius
-          // The popup surface, not the raw palette background: a theme that
-          // tints its popups should tint the dock the same way.
-          color: root.glass ? root.glassColor
-                            : Util.alpha(Commons.Color.popups.background, root.backgroundOpacity)
+          color: root.shelfColor
           borderSpec: root.dockBorder
 
           opacity: dockWindow.shown ? 1 : 0
