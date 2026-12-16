@@ -943,12 +943,14 @@ Item {
   // dock with the rest of the shell instead of leaving it at a fixed size.
   // The size asked for; `slot` is the size in use, smaller when the row would
   // run off the screen at full size (`shrinkToFit`, below).
-  readonly property int fullSlot: Style.space(num("iconSize", 40))
+  // Sizes are held to a sane range here, where they are read: the config
+  // takes any number, and everything below is worked out from these.
+  readonly property int fullSlot: Style.space(Math.max(8, Math.min(256, num("iconSize", 40))))
   readonly property int slot: fit.slot
   // Defaults match Style.spacing.lg / .md, so an unconfigured dock looks
   // exactly as it did before these became tunable.
-  readonly property int pad: Style.space(num0("padding", 8))
-  readonly property int fullGap: Style.space(num0("spacing", 6))
+  readonly property int pad: Style.space(Math.min(128, num0("padding", 8)))
+  readonly property int fullGap: Style.space(Math.min(128, num0("spacing", 6)))
   readonly property int gap: fit.gap
   readonly property int ruleWidth: Math.max(1, Style.space(1))
 
@@ -2157,17 +2159,33 @@ Item {
     // Magnified icons reach the size they would in a dock with room to
     // spare, however small they rest. The most the row then grows, in icons'
     // growth: half the bell either side of the one pointed at, and that one.
-    var peak = fullSlot * (1 + want)
+    // A row too short to fill the bell grows as a whole, so there the
+    // magnified size comes down with the resting one.
     var bell = magnifySpread + 1
-    for (var s = fullSlot; ; s--) {
-      var g = Math.round(fullGap * s / fullSlot)
-      var spare = room - icons * s - rules * ruleWidth - Math.max(0, list.length - 1) * g
-      if (want > 0 ? spare >= (peak - s) * bell : spare >= 0)
-        return { slot: s, gap: g, zoom: peak / s - 1 }
-      // As small as they go: grow by what room there is.
-      if (s <= minSlot)
-        return { slot: s, gap: g, zoom: want > 0 ? Math.max(0, spare / bell / s) : 0 }
+    var crowded = icons > bell
+    var growing = want > 0 ? Math.min(icons, bell) : 0
+    function gapAt(s) { return Math.round(fullGap * s / fullSlot) }
+    function peakAt(s) { return (crowded ? fullSlot : s) * (1 + want) }
+    function zoomAt(s) { return want > 0 ? peakAt(s) / s - 1 : 0 }
+    function spareAt(s) {
+      return room - icons * s - rules * ruleWidth - Math.max(0, list.length - 1) * gapAt(s)
     }
+    function fits(s) { return spareAt(s) >= (peakAt(s) - s) * growing }
+
+    if (fits(fullSlot)) return full
+    // As small as they go: grow by what room there is.
+    if (!fits(minSlot))
+      return { slot: minSlot, gap: gapAt(minSlot),
+               zoom: growing > 0 ? Math.min(zoomAt(minSlot), Math.max(0, spareAt(minSlot) / growing / minSlot)) : 0 }
+    // The row only gets longer with the icon size, so halve the range until
+    // the largest size that fits is left: eight steps at the very most.
+    var lo = minSlot, hi = fullSlot
+    while (hi - lo > 1) {
+      var mid = (lo + hi) >> 1
+      if (fits(mid)) lo = mid
+      else hi = mid
+    }
+    return { slot: lo, gap: gapAt(lo), zoom: zoomAt(lo) }
   }
 
   // ---------------------------------------------------- automatic sizing
