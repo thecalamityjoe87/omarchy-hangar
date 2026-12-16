@@ -15,6 +15,7 @@ your theme.
 - Drop files on an app to open them in it
 - Right-click for the app's own actions, its windows, pin, unpin and close
 - Optional app grid with search, opened from the dock or a shortcut
+- Optional Overview button, for use with an [overview plugin](#overview-button)
 
 **Windows**
 
@@ -171,7 +172,7 @@ one by hand: `omarchy-hangar-config set iconSize 48` (`null` resets it).
 | `tintIcons`, `tintRunning` | `false`, `true` | Color pinned / unpinned running app icons to the theme |
 | `glyphColor` | `"text"` | `"text"` (Plain) or `"themed"`, the color and shadow of the theme's icons. `"accent"` also works |
 | `glyphScale` | `0.58` | Glyph size, as a share of the slot |
-| `appGridColor` | `"text"` | `"text"` (Plain) or `"themed"`, for the app grid button |
+| `appGridColor` | `"text"` | `"text"` (Plain) or `"themed"`, for the app grid and Overview buttons |
 | `labels` | `true` | Names on hover |
 | `tiles`, `tileStyle` | `false`, `"button"` | Tiles behind icons, `"button"` or `"flat"` |
 | `tileOpacity`, `tileRadius`, `tileInset` | `0.16`, theme, `0.76` | Flat tile opacity, tile rounding, and icon size inside a tile |
@@ -198,6 +199,8 @@ one by hand: `omarchy-hangar-config set iconSize 48` (`null` resets it).
 | `showRunning` | `true` | Show unpinned running apps |
 | `showAppGrid` | `false` | App grid button at the start |
 | `appGridCommand` | | Run this instead of Hangar's own app grid |
+| `showOverview` | `false` | [Overview button](#overview-button) at the start |
+| `overviewCommand` | | Command for that button to run, instead of finding a plugin |
 | `showTrash` | `false` | Trash at the end |
 | `dragToRemove` | `true` | Drag icons off the dock to remove them |
 | `unreadBadges`, `progressBars` | `true` | Unread counts and progress, for apps that send them through the Unity LauncherEntry API (Telegram, KDE and many Electron apps) |
@@ -271,6 +274,23 @@ and to `~/.config/hypr/bindings.lua`:
 
 ```lua
 o.rebind("SUPER + ALT + SPACE", "Apps", { ipc = "thecalamityjoe87.hangar.apps" })
+```
+
+### Overview button
+
+`showOverview` adds a button that spreads out all your windows to pick
+from. Hangar has no overview of its own: the button opens one from another plugin, such as [Aerial](https://github.com/ReidenXerx/omarchy-aerial),
+and finds it by itself when it is installed and turned on. Around twenty are
+recognized; `overviewPlugins` in `Dock.qml` lists them, and the first one
+listed is used if you have several.
+
+With none installed the button is dimmed and does nothing. Right-click it and
+pick **Find an Overview Plugin…** to open the marketplace.
+
+For any other overview, or to choose between several, set the command to run:
+
+```bash
+omarchy-hangar-config set overviewCommand '"omarchy-shell shell toggle some.overview"'
 ```
 
 ### Click opens a Desktop Action

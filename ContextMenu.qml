@@ -208,6 +208,17 @@ PopupWindow {
       out.push({ kind: "action", glyph: "󰒓", label: "Hangar Settings…", act: "settings", dim: true })
       return out
     }
+    if (fixedKind === "overview") {
+      if (dock.overviewMissing)
+        out.push({ kind: "action", glyph: "󰍉", label: "Find an Overview Plugin…", act: "find-overview" })
+      else
+        out.push({ kind: "action", glyph: "󰕰", label: "Open Overview", act: "restore" })
+      out.push({ kind: "sep" })
+      out.push({ kind: "action", glyph: "󰅖", label: "Remove from Dock", act: "hide-fixed" })
+      out.push({ kind: "sep" })
+      out.push({ kind: "action", glyph: "󰒓", label: "Hangar Settings…", act: "settings", dim: true })
+      return out
+    }
     if (fixedKind === "trash") {
       out.push({ kind: "action", glyph: "󰉋", label: "Open Trash", act: "launch" })
       out.push({ kind: "action", glyph: "󰩹", label: "Empty Trash", act: "empty-trash", dim: !dock.trashFull })
@@ -283,6 +294,7 @@ PopupWindow {
     else if (row.act === "unpin") menu.dock.requestUnpin(theItem)
     else if (row.act === "close-wins") { for (var i = 0; i < theWins.length; i++) theWins[i].close() }
     else if (row.act === "settings") menu.dock.openSettings()
+    else if (row.act === "find-overview") menu.dock.findOverviewPlugin()
     else if (row.act === "empty-trash") menu.dock.emptyTrash()
     else if (row.act === "hide-fixed") menu.dock.hideFixed(theItem.__fixed)
     else if (row.kind === "window" && theWins[row.winIndex]) menu.dock.focusWindow(theWins[row.winIndex])

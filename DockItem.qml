@@ -35,6 +35,8 @@ Item {
   // The app-grid button is drawn, not an icon file: the built-in Omarchy
   // dock's 3x3 grid of rounded squares in the bar's text color.
   readonly property bool isAppsButton: isFixed && modelData.__fixed === "apps"
+  // The overview button is drawn to match it.
+  readonly property bool isOverviewButton: isFixed && modelData.__fixed === "overview"
   // A folder stack. As a "stack" its icon is its newest files piled up
   // (Dock.stackFiles, live as the folder changes); empty, or as a "folder",
   // it is the folder icon.
@@ -266,7 +268,7 @@ Item {
     // The file this cell draws, and the automatic size correction for it
     // (Dock.opticalScale): measured once per file so artwork from different
     // icon sets lands at one size. An explicit `iconScale` opts out.
-    readonly property string iconSrc: (cell.isRule || cell.glyph !== "" || cell.isAppsButton || cell.isWindow)
+    readonly property string iconSrc: (cell.isRule || cell.glyph !== "" || cell.isAppsButton || cell.isOverviewButton || cell.isWindow)
       ? "" : cell.dock.itemIcon(cell.modelData, cell.entry)
     readonly property string sizeSrc: Util.isPlainObject(cell.modelData) && cell.modelData.__sizeAs
       ? cell.dock.itemIcon({ icon: cell.modelData.__sizeAs }, null) : iconSrc
@@ -301,6 +303,63 @@ Item {
       font.pixelSize: cell.dock.tiles
         ? Math.round(cell.glyphSize * cell.dock.tileInset)
         : cell.glyphSize
+    }
+
+    // The overview button: a screen with its windows spread out, drawn on a
+    // 62 x 56 grid and, like the app icons, filling `iconFill` of the box.
+    // Dimmed while there is no overview to open.
+    Item {
+      id: overviewArt
+      visible: cell.isOverviewButton
+      anchors.centerIn: parent
+      readonly property real dpr: cell.Window.window ? cell.Window.window.devicePixelRatio : 1
+      readonly property real unit: cell.dock.slot * (cell.dock.tiles ? cell.dock.tileInset : 1.0)
+        * cell.iconScale * (cell.dock.autoSize ? cell.dock.iconFill : 0.82) / 62
+      // Whole device pixels, so every edge and gap is crisp and even.
+      function u(n) { return Math.round(n * unit * dpr) / dpr }
+      readonly property real line: Math.max(1 / dpr, u(4))
+      readonly property real shadowDrop: Math.max(1, u(1.4))
+      property color tint: cell.dock.appGridThemed ? cell.dock.iconMain : Commons.Color.bar.text
+      Behavior on tint { ColorAnimation { duration: 250; easing.type: Easing.OutCubic } }
+      width: u(62)
+      height: u(56)
+      opacity: cell.dock.iconOpacity * (cell.dock.overviewMissing ? 0.35 : 1)
+      Behavior on opacity { NumberAnimation { duration: 160 } }
+
+      // Themed, it drops the icon set's hard shadow: the same shapes, lower.
+      Repeater {
+        model: cell.dock.appGridThemed ? 2 : 1
+        delegate: Item {
+          id: overviewLayer
+          required property int index
+          readonly property bool shadow: cell.dock.appGridThemed && index === 0
+          readonly property color ink: shadow ? cell.dock.iconShadow : overviewArt.tint
+          width: overviewArt.width
+          height: overviewArt.height
+          y: shadow ? overviewArt.shadowDrop : 0
+
+          Rectangle {
+            anchors.fill: parent
+            radius: overviewArt.u(6)
+            color: "transparent"
+            border.pixelAligned: false
+            border.width: overviewArt.line
+            border.color: overviewLayer.ink
+          }
+          Repeater {
+            model: [[9, 9, 24, 19], [38, 9, 15, 14], [9, 33, 15, 14], [29, 33, 24, 14]]
+            delegate: Rectangle {
+              required property var modelData
+              x: overviewArt.u(modelData[0])
+              y: overviewArt.u(modelData[1])
+              width: overviewArt.u(modelData[0] + modelData[2]) - x
+              height: overviewArt.u(modelData[1] + modelData[3]) - y
+              radius: overviewArt.u(2.5)
+              color: overviewLayer.ink
+            }
+          }
+        }
+      }
     }
 
     // Same proportions as omarchy.dock's apps button (DockWindow.qml).
@@ -509,7 +568,7 @@ Item {
 
     TintedIcon {
       id: iconArt
-      visible: cell.glyph === "" && !cell.isAppsButton && !cell.isWindow && cell.pile.length === 0
+      visible: cell.glyph === "" && !cell.isAppsButton && !cell.isOverviewButton && !cell.isWindow && cell.pile.length === 0
       anchors.centerIn: parent
       width: art.box
       height: art.box

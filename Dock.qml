@@ -523,6 +523,7 @@ Item {
   // derived exactly like the section is; neither is ever saved.
   readonly property var displayFresh: {
     var out = showAppGrid ? [appGridItem] : []
+    if (showOverview) out.push(overviewItem)
     out = out.concat(shownItems)
     if (showRunning) {
       var ex = running.extras
@@ -1379,7 +1380,81 @@ Item {
   // Empty: the button opens the dock's own app grid (AppGrid.qml). Set it
   // to run any other launcher instead.
   readonly property string appGridCommand: config.appGridCommand ? String(config.appGridCommand) : ""
-  readonly property int leadFixed: showAppGrid ? 1 : 0
+  readonly property int leadFixed: (showAppGrid ? 1 : 0) + (showOverview ? 1 : 0)
+
+  // ---------------------------------------------------- overview button
+  //
+  // `showOverview`: a button for a window overview. The overview itself is
+  // another plugin's; the button opens whichever of these is installed and
+  // enabled, the first listed winning, or runs `overviewCommand` if that is
+  // set. With nothing to open it is dimmed and does nothing.
+  readonly property bool showOverview: flag("showOverview", false)
+  readonly property string overviewCommand: config.overviewCommand ? String(config.overviewCommand) : ""
+
+  // Plugin id -> its IPC call, from each one's README. "" is the shell's own
+  // `shell toggle <id>`, which most use.
+  readonly property var overviewPlugins: ({
+    "reidenxerx.aerial": "",
+    "expose.window-overview": "expose toggle",
+    "expose.switch": "expose-switch toggle",
+    "ecylmz.spaceview": "",
+    "se.mindfulstack.omascape": "",
+    "birdseye.window-overview": "birdseye toggle",
+    "erasmus.birdseye": "",
+    "io.github.andyweiboan.missioncontrol": "",
+    "io.github.prov4.mission-control": "",
+    "io.github.yurekvigo.mission-control": "io.github.yurekvigo.mission-control toggle",
+    "io.github.nsumbadze.radiant": "",
+    "io.github.proof001.window-overview": "",
+    "io.github.sirmenef.workspace-overview": "",
+    "mpb.workspace-overview": "",
+    "matheustimbo.overview": "",
+    "alertxsto.overview": "",
+    "git-spren.overview": "",
+    "gregoire.overview": "goverview toggle",
+    "addaui.overview": "addaui.overview toggle",
+    "quebecstudio.qexpose": "quebecstudio.qexpose toggle",
+    "hooji.expose": "",
+    "ronnie.expose": "",
+    "better-workspaces": ""
+  })
+  property string overviewPlugin: ""    // the one found, "" for none
+  property bool overviewChecked: false  // so it isn't dimmed before the first look
+  readonly property bool overviewMissing: overviewChecked && overviewCommand === "" && overviewPlugin === ""
+  readonly property string overviewExec: overviewCommand !== "" ? overviewCommand
+    : overviewPlugin === "" ? ""
+    : "omarchy-shell " + (overviewPlugins[overviewPlugin] || "shell toggle " + overviewPlugin)
+  readonly property var overviewItem: ({
+    __fixed: "overview", exec: root.overviewExec,
+    label: root.overviewMissing ? "Overview (needs an overview plugin)" : "Overview"
+  })
+
+  // Plugins aren't told about one another, so ask the shell, now and then:
+  // one can be installed or turned off at any time.
+  Process {
+    id: overviewProc
+    command: ["omarchy-shell", "shell", "listPlugins"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        var list
+        try { list = JSON.parse(text) } catch (e) { return }
+        if (!Array.isArray(list)) return
+        var on = {}
+        for (var i = 0; i < list.length; i++) if (list[i] && list[i].enabled === true) on[list[i].id] = true
+        root.overviewPlugin = Object.keys(root.overviewPlugins).filter(function (id) { return on[id] })[0] || ""
+        root.overviewChecked = true
+      }
+    }
+  }
+  Timer {
+    running: root.showOverview && root.overviewCommand === ""
+    interval: 5000
+    repeat: true
+    triggeredOnStart: true
+    onTriggered: if (!overviewProc.running) overviewProc.running = true
+  }
+
+  function findOverviewPlugin() { Util.execArgv(["xdg-open", "https://omarchyplugins.com/"]) }
 
   // Icon name -> file, resolved the way the shell's AppLibrary does it
   // (scripts/icon-index.sh), current Omarchy icon set first. Third-party
@@ -1786,7 +1861,7 @@ Item {
   readonly property int stackStart: {
     for (var i = 0; i < displayItems.length; i++) {
       var it = displayItems[i]
-      if (Util.isPlainObject(it) && it.__fixed && it.__fixed !== "apps") return i
+      if (Util.isPlainObject(it) && it.__fixed && it.__fixed !== "apps" && it.__fixed !== "overview") return i
     }
     return displayItems.length
   }
@@ -2166,7 +2241,8 @@ Item {
   }
 
   function hideFixed(kind) {
-    var key = kind === "trash" ? "showTrash" : kind === "stack" ? "showStacks" : "showAppGrid"
+    var key = kind === "trash" ? "showTrash" : kind === "stack" ? "showStacks"
+      : kind === "overview" ? "showOverview" : "showAppGrid"
     Util.execDetached(configCmd + " set " + key + " false")
   }
 
@@ -2822,6 +2898,7 @@ Item {
         slot: root.slot,
         fullSlot: root.fullSlot,
         zoomAmount: root.zoomAmount,
+        overview: { shown: root.showOverview, plugin: root.overviewPlugin, missing: root.overviewMissing, exec: root.overviewExec },
         menuOpen: contextMenu.open,
         launching: root.launches.map(function (l) { return l.ids[0] || l.exec }),
         badges: root.badges,
@@ -2979,6 +3056,7 @@ Item {
       appGrid.toggle()
       return
     }
+    if (item.__fixed === "overview" && !item.exec) return
     if (item.__fixed === "window") {
       if (root.flag("hideOnLaunch", true)) root.close()
       root.focusWindow(root.toplevelAt(item.address))

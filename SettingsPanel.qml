@@ -1219,7 +1219,7 @@ Item {
                 options: [{ value: "text", label: "Plain" }, { value: "themed", label: "Themed" }]
                   .concat(root.dock.config.glyphColor === "accent" ? [{ value: "accent", label: "Accent" }] : []) },
               { key: "glyphScale", label: "Glyph size", type: "pct", from: 30, to: 90, dflt: 0.58 },
-              { key: "appGridColor", label: "App grid button color", type: "enum", dflt: "text", when: "appGrid",
+              { key: "appGridColor", label: "App grid and Overview color", type: "enum", dflt: "text", when: "drawnButtons",
                 options: [{ value: "text", label: "Plain" }, { value: "themed", label: "Themed" }] },
               { key: "labels", label: "Names on hover", type: "bool", dflt: true },
 
@@ -1255,6 +1255,8 @@ Item {
               { section: "CONTENTS" },
               { key: "showRunning", label: "Unpinned running apps", type: "bool", dflt: true },
               { key: "showAppGrid", label: "App grid at the start", type: "bool", dflt: false },
+              { key: "showOverview", label: "Overview button", type: "bool", dflt: false },
+              { key: "findOverview", label: "No overview plugin is turned on", type: "action", button: "Find one…", when: "noOverview" },
               { key: "showStacks", label: "Folder stacks before the Trash", type: "bool", dflt: false },
               { key: "addStack", label: "Add a folder stack", type: "action", button: "Choose folder…" },
               { key: "showTrash", label: "Trash at the end", type: "bool", dflt: false },
@@ -1289,7 +1291,8 @@ Item {
             if (when === "flatTiles") return root.dock.tiles && root.dock.tileStyle === "flat"
             if (when === "running") return root.dock.showRunning
             if (when === "stacks") return root.dock.showStacks
-            if (when === "appGrid") return root.dock.showAppGrid
+            if (when === "drawnButtons") return root.dock.showAppGrid || root.dock.showOverview
+            if (when === "noOverview") return root.dock.showOverview && root.dock.overviewMissing
             if (when === "magnify") return root.dock.magnify
             if (when === "labels") return root.dock.labels
             if (when === "autoSize") return root.dock.autoSize
@@ -1368,7 +1371,11 @@ Item {
                   visible: ctl.m.type === "action"
                   anchors.verticalCenter: parent.verticalCenter
                   text: ctl.m.button || ""
-                  onClicked: { root.close(); root.dock.pickStackFolder() }
+                  onClicked: {
+                    root.close()
+                    if (ctl.m.key === "findOverview") root.dock.findOverviewPlugin()
+                    else root.dock.pickStackFolder()
+                  }
                 }
 
                 ToggleSwitch {
