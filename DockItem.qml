@@ -390,8 +390,8 @@ Item {
             id: pileImg
             anchors.fill: parent
             source: cell.dock.fileIconUrl(parent.modelData)
-            sourceSize.width: cell.dock.slot * 2
-            sourceSize.height: cell.dock.slot * 2
+            sourceSize.width: cell.dock.fullSlot * 2
+            sourceSize.height: cell.dock.fullSlot * 2
             fillMode: Image.PreserveAspectFit
             asynchronous: true
             smooth: true
@@ -473,7 +473,7 @@ Item {
           visible: appBadge.glyph === ""
           anchors.fill: parent
           source: cell.win && visible ? cell.dock.itemIcon(appBadge.pinned || {}, appBadge.appEntry) : ""
-          sourceOversample: cell.dock.slot * 2
+          sourceOversample: cell.dock.fullSlot * 2
           tinted: appBadge.pinned && typeof appBadge.pinned.tint === "boolean" ? appBadge.pinned.tint
                 : appBadge.pinned ? cell.dock.tintIcons : cell.dock.tintRunning
           ink: cell.dock.glyphColor
@@ -516,7 +516,7 @@ Item {
       opacity: cell.dock.iconOpacity
       source: art.iconSrc
       // Oversampled so the hover scale stays crisp on raster icons.
-      sourceOversample: cell.dock.slot * 2
+      sourceOversample: cell.dock.fullSlot * 2
       tinted: cell.tinted
       ink: iconHover.hovered ? cell.dock.glyphHoverColor : cell.dock.glyphColor
     }
@@ -702,11 +702,9 @@ Item {
 
     width: Math.max(15, Math.round(cell.dock.slot * 0.4))
     height: width
-    radius: width / 2
+    radius: Math.min(Style.cornerRadius, width / 2)
     anchors.right: art.right
     anchors.top: art.top
-    anchors.rightMargin: Math.round(-width * 0.2)
-    anchors.topMargin: Math.round(-height * 0.2)
     color: pinHover.hovered ? Commons.Color.accent : Util.alpha(Commons.Color.accent, 0.9)
     // A hairline of the card color so the badge reads as sitting on top
     // of the artwork rather than fused to it.
@@ -813,26 +811,41 @@ Item {
 
     height: count > 0 ? Math.max(14, Math.round(cell.dock.slot * 0.32))
                       : Math.max(9, Math.round(cell.dock.slot * 0.2))
-    width: count > 0 ? Math.max(height, Math.round(unreadText.implicitWidth + height * 0.45)) : height
-    radius: height / 2
+    width: count > 0 ? Math.max(height, Math.round(unreadInk.tightBoundingRect.width + height * 0.6)) : height
+    radius: Math.min(Style.cornerRadius, height / 2)
     anchors.right: art.right
     anchors.top: art.top
-    anchors.rightMargin: Math.round(-height * 0.2)
-    anchors.topMargin: Math.round(-height * 0.2)
-    color: Commons.Color.urgent
+    // The urgent color, eased toward the card so it doesn't shout.
+    color: Qt.tint(Commons.Color.urgent, Util.alpha(Commons.Color.popups.background, 0.18))
+    // A thin edge in the theme's accent, eased toward the card. Mixed rather
+    // than see-through, which would show the icon behind it.
     border.width: 1
-    border.color: Commons.Color.popups.background
+    border.color: Qt.tint(Commons.Color.accent, Util.alpha(Commons.Color.popups.background, 0.22))
+
+    // Cream numbers, or dark ones where a theme's urgent color is too bright
+    // for them (a vivid green, say). Judged by relative luminance.
+    function linear(c) { return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4) }
+    readonly property bool bright: 0.2126 * linear(color.r) + 0.7152 * linear(color.g)
+                                   + 0.0722 * linear(color.b) > 0.3
+
+    // Centered by the digits as drawn: the line box has uneven room above
+    // and below them. Height comes from "0", so every count sits level.
+    TextMetrics { id: unreadInk; font: unreadText.font; text: unreadText.text }
+    TextMetrics { id: digitInk; font: unreadText.font; text: "0" }
 
     Text {
       textFormat: Text.PlainText
       id: unreadText
       visible: unreadBadge.count > 0
-      anchors.centerIn: parent
+      x: (parent.width - unreadInk.tightBoundingRect.width) / 2 - unreadInk.tightBoundingRect.x
+      y: parent.height / 2 - baselineOffset
+         - (digitInk.tightBoundingRect.y + digitInk.tightBoundingRect.height / 2)
       text: unreadBadge.count > 99 ? "99+" : unreadBadge.count
-      color: Commons.Color.popups.background
+      // The cream lets some of the badge through, so it doesn't glare.
+      color: unreadBadge.bright ? "#1C1C1C" : Util.alpha("#F4F1E9", 0.78)
       font.family: Style.font.family
-      font.pixelSize: Math.round(parent.height * 0.68)
-      font.bold: true
+      font.pixelSize: Math.round(parent.height * 0.66)
+      font.weight: Font.DemiBold
     }
   }
 }

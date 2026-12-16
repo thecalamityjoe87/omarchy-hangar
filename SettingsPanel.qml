@@ -1207,6 +1207,7 @@ Item {
 
               { section: "ICONS" },
               { key: "iconSize", label: "Icon size", type: "num", from: 24, to: 96, step: 2, unit: "px", dflt: 40 },
+              { key: "shrinkToFit", label: "Shrink icons to fit the screen", type: "bool", dflt: true },
               { key: "spacing", label: "Space between icons", type: "num", from: 0, to: 24, unit: "px", dflt: 6 },
               { key: "autoSize", label: "Even out icon sizes", type: "bool", dflt: true },
               { key: "iconFill", label: "Icon artwork size", type: "pct", from: 60, to: 100, dflt: 0.82, when: "autoSize" },

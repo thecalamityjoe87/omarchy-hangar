@@ -940,11 +940,15 @@ Item {
 
   // Sizes go through Style.space() so a theme's [spacing] scale moves the
   // dock with the rest of the shell instead of leaving it at a fixed size.
-  readonly property int slot: Style.space(num("iconSize", 40))
+  // The size asked for; `slot` is the size in use, smaller when the row would
+  // run off the screen at full size (`shrinkToFit`, below).
+  readonly property int fullSlot: Style.space(num("iconSize", 40))
+  readonly property int slot: fit.slot
   // Defaults match Style.spacing.lg / .md, so an unconfigured dock looks
   // exactly as it did before these became tunable.
   readonly property int pad: Style.space(num0("padding", 8))
-  readonly property int gap: Style.space(num0("spacing", 6))
+  readonly property int fullGap: Style.space(num0("spacing", 6))
+  readonly property int gap: fit.gap
   readonly property int ruleWidth: Math.max(1, Style.space(1))
 
   // Icons are drawn in identical boxes but carry wildly different amounts of
@@ -1956,11 +1960,14 @@ Item {
   // feed back into itself.
   readonly property real magnifyAmount: fraction("magnifyAmount", 0.6)
   readonly property real magnifySpread: Math.max(1, Math.min(8, num("magnifySpread", 3)))
+  // The growth in use: more than `magnifyAmount` in a dock shrunk to fit, so
+  // that the icon pointed at still reaches its full size.
+  readonly property real zoomAmount: fit.zoom
   readonly property real zoomRadius: magnifySpread * (slot + gap)
   property real zoomPointer: 0        // main axis, resting row coordinates
   property string zoomScreen: ""
   property bool zoomHover: false
-  readonly property bool zoomWanted: magnify && magnifyAmount > 0 && (zoomHover || dndOverDock)
+  readonly property bool zoomWanted: magnify && zoomAmount > 0 && (zoomHover || dndOverDock)
     && gapIndex < 0 && !dragging && !externalDrag && !menuOpen && !folderOpen && !settingsOpen
   // Eases in and out as the pointer arrives and leaves; drops at once when a
   // drag starts, so the drag picks up from resting positions.
@@ -1972,8 +1979,8 @@ Item {
   // Room the window keeps for it: along the edge, the most the row can
   // grow (the bell's area is about `spread` icons' worth); across, one
   // icon's growth.
-  readonly property int zoomMaxExtra: magnify ? Math.ceil(magnifyAmount * (slot + gap) * (magnifySpread + 1)) : 0
-  readonly property int zoomCross: magnify ? Math.ceil(magnifyAmount * slot) : 0
+  readonly property int zoomMaxExtra: magnify ? Math.ceil(zoomAmount * (slot + gap) * (magnifySpread + 1)) : 0
+  readonly property int zoomCross: magnify ? Math.ceil(zoomAmount * slot) : 0
 
   // Per cell: scale, and start along the grown row; `extra` is how much
   // longer the row is, `lead` how much of that lies before the resting
@@ -1991,7 +1998,7 @@ Item {
       var sc = 1
       if (lvl > 0 && Util.isPlainObject(it) && it.spacer !== true && it.__divider !== true) {
         var d = Math.abs(x + w / 2 - p)
-        if (d < zoomRadius) sc = 1 + magnifyAmount * lvl * (Math.cos(Math.PI * d / zoomRadius) + 1) / 2
+        if (d < zoomRadius) sc = 1 + zoomAmount * lvl * (Math.cos(Math.PI * d / zoomRadius) + 1) / 2
       }
       var e = w * (sc - 1)
       scales[i] = sc
@@ -2014,6 +2021,78 @@ Item {
     var w = cell ? cell.QsWindow.window : null
     var base = w && w.rowBase !== undefined ? w.rowBase : 0
     return base + (cellPos[cell.index] || 0) + cellSize(cell.modelData) / 2
+  }
+
+  // ------------------------------------------------------- shrink to fit
+  //
+  // `shrinkToFit` (default on): when the icons would run off the screen at
+  // `iconSize`, use the largest size at which they all fit, with the spacing
+  // in proportion. All docks share one size, so the shortest monitor decides.
+  readonly property bool shrinkToFit: flag("shrinkToFit", true)
+  // Icons that grow under the pointer can rest smaller than ones that don't.
+  readonly property int minSlot: Math.min(fullSlot, Style.space(magnify && magnifyAmount > 0 ? 10 : 16))
+
+  // The length along the edge that `scr` has to offer, clear of what the bar
+  // and other panels reserve.
+  function screenRoom(scr) {
+    var m = Hyprland.monitorFor(scr)
+    var res = m && m.lastIpcObject && m.lastIpcObject.reserved || [0, 0, 0, 0]
+    return vertical ? scr.height - (res[1] || 0) - (res[3] || 0)
+                    : scr.width - (res[0] || 0) - (res[2] || 0)
+  }
+
+  // Hyprland's record of the reserved space doesn't update on its own, so
+  // look again when a panel comes or goes (the dock's own popups aside).
+  Connections {
+    target: Hyprland
+    enabled: root.shrinkToFit
+    function onRawEvent(event) {
+      var n = event ? String(event.name) : ""
+      if (n === "monitoradded" || n === "configreloaded"
+          || ((n === "openlayer" || n === "closelayer") && String(event.data).indexOf("omarchy-dock") !== 0))
+        roomRefresh.restart()
+    }
+  }
+  onEdgeChanged: roomRefresh.restart()
+  Timer {
+    id: roomRefresh
+    interval: 300
+    running: true
+    onTriggered: Hyprland.refreshMonitors()
+  }
+
+  // Worked out from the items and settings alone, never from the laid-out
+  // row, which depends on it. A gap held open by a drag isn't counted: icons
+  // resizing under a drag would move its target.
+  readonly property var fit: {
+    var want = magnify ? magnifyAmount : 0
+    var full = { slot: fullSlot, gap: fullGap, zoom: want }
+    var screens = Quickshell.screens
+    if (!shrinkToFit || screens.length === 0) return full
+    var room = Infinity
+    for (var i = 0; i < screens.length; i++) room = Math.min(room, screenRoom(screens[i]))
+    room -= edgeGap * 2 + pad * 2
+      + (vertical ? Border.top(dockBorder) + Border.bottom(dockBorder)
+                  : Border.left(dockBorder) + Border.right(dockBorder))
+    var list = displayItems
+    var rules = 0
+    for (var k = 0; k < list.length; k++)
+      if (Util.isPlainObject(list[k]) && (list[k].spacer === true || list[k].__divider === true)) rules++
+    var icons = list.length - rules
+    // Magnified icons reach the size they would in a dock with room to
+    // spare, however small they rest. The most the row then grows, in icons'
+    // growth: half the bell either side of the one pointed at, and that one.
+    var peak = fullSlot * (1 + want)
+    var bell = magnifySpread + 1
+    for (var s = fullSlot; ; s--) {
+      var g = Math.round(fullGap * s / fullSlot)
+      var spare = room - icons * s - rules * ruleWidth - Math.max(0, list.length - 1) * g
+      if (want > 0 ? spare >= (peak - s) * bell : spare >= 0)
+        return { slot: s, gap: g, zoom: peak / s - 1 }
+      // As small as they go: grow by what room there is.
+      if (s <= minSlot)
+        return { slot: s, gap: g, zoom: want > 0 ? Math.max(0, spare / bell / s) : 0 }
+    }
   }
 
   // ---------------------------------------------------- automatic sizing
@@ -2177,7 +2256,7 @@ Item {
   // Everything inward of the card: room for magnified icons, then labels
   // (which a bouncing icon shares).
   readonly property int bounceHeight: launchBounce || attentionBounce ? Math.round(slot * 0.4) : 0
-  readonly property int innerBand: Math.max(labelBand, Math.ceil(bounceHeight * (1 + (magnify ? magnifyAmount : 0)))) + zoomCross
+  readonly property int innerBand: Math.max(labelBand, Math.ceil(bounceHeight * (1 + (magnify ? zoomAmount : 0)))) + zoomCross
   readonly property int windowWidth: vertical ? windowCross : windowMain
   readonly property int windowHeight: vertical ? windowMain : windowCross
 
@@ -2740,6 +2819,9 @@ Item {
         shown: root.shownItems.length,
         display: root.displayItems.length,
         displayRev: root.displayRev,
+        slot: root.slot,
+        fullSlot: root.fullSlot,
+        zoomAmount: root.zoomAmount,
         menuOpen: contextMenu.open,
         launching: root.launches.map(function (l) { return l.ids[0] || l.exec }),
         badges: root.badges,
@@ -3215,8 +3297,11 @@ Item {
                              : { x: x + card.x - cardOffset, y: y + card.y - root.cardCrossPos }
       }
 
-      implicitWidth: root.windowWidth
-      implicitHeight: root.windowHeight
+      // No longer than the screen, where a card that fits leaves room to
+      // spare: labels and menus keep inside the window, and so on screen.
+      readonly property int mainCap: Math.max(root.cardMain, root.screenRoom(modelData) - sideGap)
+      implicitWidth: root.vertical ? root.windowWidth : Math.min(root.windowWidth, mainCap)
+      implicitHeight: root.vertical ? Math.min(root.windowHeight, mainCap) : root.windowHeight
 
       // Input is confined to the card and the strip between it and the
       // edge. The label band and the empty length either side of the card

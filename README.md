@@ -164,6 +164,7 @@ one by hand: `omarchy-hangar-config set iconSize 48` (`null` resets it).
 | Key | Default | Meaning |
 |-----|---------|---------|
 | `iconSize` | `40` | Icon size in px |
+| `shrinkToFit` | `true` | Use smaller icons when they would run off the screen at `iconSize`. Magnified icons still reach their full size. With several monitors, the shortest one decides |
 | `spacing` | `6` | Space between icons |
 | `autoSize`, `iconFill` | `true`, `0.82` | Scale artwork to one size, filling this share of the slot |
 | `iconOpacity` | `1` | Icon opacity |

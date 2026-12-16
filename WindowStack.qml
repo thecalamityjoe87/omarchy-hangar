@@ -292,8 +292,8 @@ PopupWindow {
             }
           }
 
-          // Close badge, same language as the pin badge on a running icon:
-          // circle, top-right, hover-revealed. Clicking it sends a close
+          // Close button: a chip in the shot's top-right corner, revealed by
+          // hover, cornered like the rest of the shell. Clicking it sends a close
           // request to that window; the stack stays up unless it was the last.
           Rectangle {
             id: closeBadge
@@ -303,25 +303,25 @@ PopupWindow {
             Behavior on opacity { NumberAnimation { duration: 120 } }
             z: 2
 
-            width: Math.max(18, Math.round(stack.pad * 2.4))
+            width: 22
             height: width
-            radius: width / 2
+            radius: Math.min(Style.cornerRadius, width / 2)
             anchors.right: shotFrame.right
             anchors.top: shotFrame.top
-            // Half-out so the chip sits on the corner, not inside the shot.
-            anchors.rightMargin: Math.round(-width * 0.5)
-            anchors.topMargin: Math.round(-height * 0.5)
-            color: closeHover.hovered ? Commons.Color.accent : Util.alpha(Commons.Color.accent, 0.9)
+            // Right in the corner, just inside the frame.
+            anchors.margins: 2
+            // Fixed colors: it sits on a picture of a window, not on the theme.
+            color: closeHover.hovered ? "#D2604F" : Qt.rgba(0, 0, 0, 0.72)
             border.width: 1
-            border.color: Commons.Color.popups.background
+            border.color: Qt.rgba(1, 1, 1, 0.22)
 
             Text {
               textFormat: Text.PlainText
               anchors.centerIn: parent
-              text: "󰅖"
-              color: Commons.Color.popups.background
+              text: "×"
+              color: "#F4F1E9"
               font.family: Style.font.family
-              font.pixelSize: Math.round(parent.width * 0.62)
+              font.pixelSize: Style.font.body
             }
 
             HoverHandler { id: closeHover; enabled: closeBadge.shown || rowHover.hovered }
