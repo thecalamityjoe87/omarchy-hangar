@@ -1396,6 +1396,7 @@ Item {
   // Plugin id -> its IPC call, from each one's README. "" is the shell's own
   // `shell toggle <id>`, which most use.
   readonly property var overviewPlugins: ({
+    "thecalamityjoe87.skydeck": "",
     "reidenxerx.aerial": "",
     "expose.window-overview": "expose toggle",
     "expose.switch": "expose-switch toggle",
