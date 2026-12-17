@@ -267,7 +267,7 @@ grid, which isn't there while `omarchy.dock` is disabled. To point both at
 this one, add to `~/.config/omarchy/extensions/omarchy-menu.jsonc`:
 
 ```jsonc
-"apps": {"action":"omarchy-shell thecalamityjoe87.hangar apps"},
+"apps": {"icon":"󰀻","label":"Apps","aliases":["app","applications"],"provider":"apps","action":"omarchy-shell thecalamityjoe87.hangar apps"},
 ```
 
 and to `~/.config/hypr/bindings.lua`:
