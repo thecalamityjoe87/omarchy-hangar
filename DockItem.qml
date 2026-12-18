@@ -12,7 +12,7 @@ import qs.Ui
 Item {
   id: cell
 
-  // The plugin root. Repeater fills modelData/index.
+  // The plugin root.
   required property var dock
   // The output this copy of the dock lives on, so hover can say where the
   // label pill belongs.
@@ -20,8 +20,17 @@ Item {
   // That copy's window, for placing the cell on the screen.
   required property var hostWindow
   readonly property alias artItem: art
-  required property var modelData
-  required property int index
+  // Which cell this is (Dock.cellKey); the Repeater fills it. The cell
+  // outlives changes to the item list, so its slot and item are looked up:
+  // both from dock.cellMap, so they always agree. A cell whose item is gone
+  // has index -100 (never a sentinel like -1) and keeps the last item it
+  // had while it fades out.
+  required property string key
+  readonly property var slotEntry: dock.cellMap[key]
+  readonly property int index: slotEntry !== undefined ? slotEntry.i : -100
+  readonly property bool leaving: slotEntry === undefined
+  property var heldItem: null
+  readonly property var modelData: slotEntry !== undefined ? slotEntry.item : heldItem
 
   readonly property bool isSpacer: Util.isPlainObject(modelData) && modelData.spacer === true
   // The derived rule between the pinned and running sections. Drawn like a
@@ -114,28 +123,114 @@ Item {
   // growth, since scaling about the edge's midpoint grows both ways.
   readonly property bool zoomed: dock.zoomOn(screenName)
   readonly property real zoomScale: zoomed ? (dock.zoom.scales[cell.index] || 1) : 1
-  readonly property real pos: dragged ? dock.dragPointer - dock.dragGrabD
+  readonly property real pos: leaving ? leavePos + leaveFix
+    : dragged ? dock.dragPointer - dock.dragGrabD
     : zoomed ? (dock.zoom.pos[cell.index] || 0) - dock.zoom.lead + dock.cellSize(modelData) * (zoomScale - 1) / 2
     : (dock.cellPos[cell.index] || 0)
-  x: dock.vertical ? 0 : pos
-  y: dock.vertical ? pos : 0
+  // Where it is drawn: its place, plus what is left of a morph (see
+  // Dock.layoutChanging) — how far it moved, scaled down to nothing.
+  readonly property real shown: pos + (leaving ? 0 : morphFrom * dock.morphT)
+  x: dock.vertical ? 0 : shown
+  y: dock.vertical ? shown : 0
   z: dragged ? 10 : 0
-  opacity: dock.hiddenIndex === cell.index ? 0 : 1
-  scale: zoomScale
+  enabled: !leaving
+  opacity: (leaving ? leaveHidden : dock.hiddenIndex === cell.index) ? 0 : presence
+  // The magnification eases with the morph too: the pointer has not moved,
+  // but the bell under it now covers different icons.
+  scale: (leaving ? leaveScale : zoomScale + scaleFrom * dock.morphT) * (0.4 + 0.6 * presence)
   transformOrigin: dock.edge === "bottom" ? Item.Bottom : dock.edge === "top" ? Item.Top
                  : dock.edge === "left" ? Item.Left : Item.Right
-  // The slide for drag reordering; the zoom follows the pointer directly.
-  // A new cell is created before the layout has a place for it, so it goes
-  // straight there: sliding, the Trash would cross the whole dock whenever
-  // minimizing a window adds a slot.
+  // The slide for drag reordering; the zoom follows the pointer directly,
+  // and a change to the item list has the morph instead. A new cell goes
+  // straight to its place.
   property bool placed: false
   Behavior on x {
-    enabled: cell.placed && !cell.dragged && !cell.zoomed
+    enabled: cell.placed && !cell.dragged && !cell.zoomed && !cell.dock.morphing
     NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
   }
   Behavior on y {
-    enabled: cell.placed && !cell.dragged && !cell.zoomed
+    enabled: cell.placed && !cell.dragged && !cell.zoomed && !cell.dock.morphing
     NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
+  }
+
+  // ------------------------------------------------------------ the morph
+  //
+  // Before a change to the item list the cell notes where it is drawn
+  // (window coordinates, along the edge); after it, how far that is from
+  // its new place. The dock eases that distance to nothing. A cell whose
+  // item is gone stays where it was drawn and fades out, then the dock lets
+  // go of it; if the item comes back first, it fades in again from there.
+  property real morphFrom: 0
+  property real scaleFrom: 0
+  property bool seenValid: false
+  property real seen: 0
+  property real seenPos: 0
+  property real seenScale: 1
+  property bool seenHidden: false
+  property real leavePos: 0
+  property real leaveFix: 0
+  property real leaveScale: 1
+  property bool leaveHidden: false
+  property bool wasLeaving: false
+  // 0 = absent, 1 = there: fades and shrinks a cell coming or going.
+  property real presence: 1
+  // Staged as macOS does: a new icon waits for its gap to open (`delay`),
+  // a gone one shrinks away before its gap closes (Dock.morphPause).
+  SequentialAnimation {
+    id: presenceAnim
+    property int delay: 0
+    property real to: 1
+    PauseAnimation { duration: presenceAnim.delay }
+    NumberAnimation {
+      target: cell
+      property: "presence"
+      to: presenceAnim.to
+      duration: presenceAnim.to > 0 ? cell.dock.enterDuration : cell.dock.leaveDuration
+      easing.type: presenceAnim.to > 0 ? Easing.OutBack : Easing.InCubic
+      easing.overshoot: 1.2
+    }
+    onFinished: if (cell.leaving && cell.presence === 0) cell.dock.dropCell(cell.key)
+  }
+  function fadeTo(v, delay) {
+    presenceAnim.stop()
+    presenceAnim.delay = delay || 0
+    presenceAnim.to = v
+    presenceAnim.start()
+  }
+
+  Connections {
+    target: cell.dock
+    function onLayoutChanging() {
+      cell.heldItem = cell.modelData
+      cell.seen = cell.hostWindow.rowBase + cell.shown
+      cell.seenValid = true
+      if (cell.leaving) { cell.seenScale = cell.leaveScale; return }
+      cell.seenPos = cell.pos
+      cell.seenScale = cell.zoomScale + cell.scaleFrom * cell.dock.morphT
+      cell.seenHidden = cell.dock.hiddenIndex === cell.index
+    }
+    function onLayoutChanged() {
+      if (!cell.seenValid) return   // created by this change: fades in
+      cell.seenValid = false
+      if (cell.leaving) {
+        if (!cell.wasLeaving) {
+          cell.wasLeaving = true
+          cell.leavePos = cell.seenPos
+          cell.leaveScale = cell.seenScale
+          cell.leaveHidden = cell.seenHidden
+          cell.dock.cellLeaving(cell)
+          cell.fadeTo(0)
+        }
+        cell.leaveFix = cell.seen - cell.hostWindow.rowBase - cell.leavePos
+        return
+      }
+      if (cell.wasLeaving) {
+        cell.wasLeaving = false
+        cell.fadeTo(1)
+      }
+      cell.morphFrom = cell.seen - cell.hostWindow.rowBase - cell.pos
+      cell.scaleFrom = cell.seenScale - cell.zoomScale
+    }
   }
   // Keep the label over the icon as the zoom moves it.
   onPosChanged: if (iconHover.hovered && !dock.dragging) placeLabel()
@@ -145,6 +240,7 @@ Item {
   }
 
   Component.onCompleted: {
+    if (dock.morphEntering) { presence = 0; fadeTo(1, dock.enterDelay) }
     dock.registerCell(cell)
     Qt.callLater(function() { if (cell) cell.placed = true })
     if (launching && !bounce.running) bounce.start()
@@ -474,13 +570,7 @@ Item {
       readonly property bool ready: shot.hasContent && shot.sourceSize.width > 0 && shot.sourceSize.height > 0
       readonly property real aspect: ready ? shot.sourceSize.width / shot.sourceSize.height : 1.5
 
-      // Pops in when the window has just been minimized, not when the dock
-      // rebuilds its cells for some other reason.
-      NumberAnimation {
-        id: popIn
-        target: thumb; property: "scale"; from: 0.2; to: 1; duration: 220; easing.type: Easing.OutCubic
-      }
-      Component.onCompleted: if (cell.isWindow && Date.now() - cell.modelData.since < 400) popIn.start()
+      // A freshly minimized window fades in with its cell (presence).
 
       Rectangle {
         anchors.centerIn: parent

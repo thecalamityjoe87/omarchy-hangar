@@ -476,7 +476,10 @@ Item {
   // test opening the menu without a pointer). Mutated in place — nothing
   // binds to it.
   property var cells: []
-  function registerCell(cell) { cells.push(cell) }
+  // Cells ever created; in `state`, to check that a change to the list
+  // makes only the cells it gained.
+  property int cellCreated: 0
+  function registerCell(cell) { cells.push(cell); cellCreated++ }
   function unregisterCell(cell) {
     var i = cells.indexOf(cell)
     if (i >= 0) cells.splice(i, 1)
@@ -579,17 +582,163 @@ Item {
         same = false
       }
     }
-    if (!same) {
-      displayItems = out
-      displayRev++
-      finishRemoval()
-      if (stackPending) closeStackGap()
-      if (pinPending) closePinGap()
+    if (same) return
+
+    // One key per cell, numbered where several share one (dividers, twin
+    // spacers), so the same thing keeps the same cell across rebuilds.
+    var keys = new Array(out.length)
+    var map = {}
+    var count = {}
+    for (var j = 0; j < out.length; j++) {
+      var base = cellKey(out[j])
+      count[base] = (count[base] || 0) + 1
+      keys[j] = base + "#" + count[base]
+      map[keys[j]] = { i: j, item: out[j] }
+    }
+
+    // Indices are about to change under any drag in progress.
+    if (dragging) cancelDrag()
+
+    var animate = old.length > 0 && cellModel.count > 0
+    // Cells that start leaving now: their gap waits for them to go.
+    var departing = false
+    for (var d = 0; d < cellModel.count; d++) {
+      var dk = cellModel.get(d).key
+      if (map[dk] === undefined && cellMap[dk] !== undefined) { departing = true; break }
+    }
+    morphPause = animate && departing ? leaveDuration : 0
+    morphHold = true
+    layoutChanging()
+
+    cellMap = map
+    displayItems = out
+    displayRev++
+    finishRemoval()
+    if (stackPending) closeStackGap()
+    if (pinPending) closePinGap()
+
+    var present = {}
+    for (var r = 0; r < cellModel.count; r++) present[cellModel.get(r).key] = true
+    morphEntering = animate
+    for (var n = 0; n < keys.length; n++) {
+      if (!present[keys[n]]) cellModel.append({ key: keys[n] })
+    }
+    morphEntering = false
+
+    if (animate) {
+      layoutSettle()
+      layoutChanged()
+      morphT = 1
+      morphAnim.restart()
+    } else {
+      for (var g = cellModel.count - 1; g >= 0; g--) {
+        if (map[cellModel.get(g).key] === undefined) cellModel.remove(g)
+      }
+    }
+    morphHold = false
+  }
+  // How many times the item list has changed; in `state`, for checking
+  // that unrelated config or window churn leaves it alone.
+  property int displayRev: 0
+
+  // ------------------------------------------------------------ cells
+  //
+  // The cells outlive the item list. The Repeater's model holds one key per
+  // cell; a change to the list adds the cells it gained and lets go of the
+  // ones it lost, and every other cell stays as it is: its icon, its
+  // thumbnail, its state. A cell finds its slot and its item through
+  // `cellMap`, one object, so the two can never disagree.
+  ListModel { id: cellModel }
+  property var cellMap: ({})
+
+  // What a cell stands for, whatever its place: an app (pinned or running,
+  // so pinning one keeps its cell), a minimized window, a stack, a fixed
+  // button, a rule; anything else by its whole content.
+  function cellKey(it) {
+    if (!Util.isPlainObject(it)) return "x\u0001" + String(it)
+    if (it.__divider === true) return "|"
+    if (it.__fixed === "window") return "w\u0001" + it.address
+    if (it.__fixed === "stack") return "s\u0001" + (it.path || "")
+    if (it.__fixed) return "f\u0001" + it.__fixed
+    if (it.spacer !== true && !it.exec) {
+      var id = ""
+      if (it.__running === true) {
+        id = it.__entry ? String(it.__entry.id || "").replace(/\.desktop$/, "") : ""
+        if (!id) return "r\u0001" + it.appId
+      } else if (it.desktop) {
+        id = String(it.desktop).replace(/\.desktop$/, "")
+      }
+      if (id) return "a\u0001" + id
+    }
+    try { return "p\u0001" + JSON.stringify(it) } catch (e) { return "p\u0001" + String(it) }
+  }
+
+  // A cell that has faded out: let go of it, unless its item came back.
+  function dropCell(key) {
+    if (cellMap[key] !== undefined) return
+    for (var r = 0; r < cellModel.count; r++) {
+      if (cellModel.get(r).key === key) { cellModel.remove(r); return }
     }
   }
-  // How many times the cells have been rebuilt; in `state`, for checking
-  // that unrelated config or window churn leaves them alone.
-  property int displayRev: 0
+
+  // A cell on its way out takes nothing with it: popups anchored to it fold.
+  function cellLeaving(cell) {
+    if (contextMenu.anchorCell === cell) contextMenu.close()
+    if (windowStack.anchorCell === cell) windowStack.close()
+    if (folderStack.anchorCell === cell) folderStack.close()
+  }
+
+  // ----------------------------------------------------------- the morph
+  //
+  // When the list changes, everything eases from where it was on screen to
+  // its new place on one shared timeline: each kept cell by the distance it
+  // moved, the card's two ends by theirs, while new cells fade in and gone
+  // ones fade out where they stood. Offsets are measured on screen, so it
+  // holds however the row moved: a centered dock re-centering, the zoom
+  // reshaping under the pointer, a morph still under way.
+  //
+  //   layoutChanging: before the change; cells and cards note where they are
+  //   layoutSettle:   after it; windows keep the zoom on the same spot
+  //   layoutChanged:  then; each works out how far it has to come back from
+  signal layoutChanging()
+  signal layoutSettle()
+  signal layoutChanged()
+  // True while a change is applied: slides (Behavior on x/y) stay off, so
+  // nothing animates toward a half-applied layout.
+  property bool morphHold: false
+  // Cells created during an animated change fade in; at startup they don't.
+  property bool morphEntering: false
+  // The order is macOS's: a gone icon shrinks away where it stood
+  // (leaveDuration) while its gap holds; then the gaps move (morphDuration);
+  // a new icon grows into its gap once that is mostly open (enterDelay).
+  readonly property int morphDuration: 240
+  readonly property int leaveDuration: 150
+  readonly property int enterDuration: 220
+  // How long the layout holds still first: only when something is leaving.
+  property int morphPause: 0
+  readonly property int enterDelay: morphPause + Math.round(morphDuration * 0.55)
+  // 1 at the change, eased to 0: offsets are scaled by it.
+  property real morphT: 0
+  readonly property bool morphing: morphHold || morphT > 0
+  SequentialAnimation {
+    id: morphAnim
+    PauseAnimation { duration: root.morphPause }
+    NumberAnimation {
+      target: root
+      property: "morphT"
+      from: 1
+      to: 0
+      duration: root.morphDuration
+      easing.type: Easing.OutCubic
+    }
+    onFinished: root.sweepPopups()
+  }
+  // Popups were placed against the old layout; put them back on their icon.
+  function sweepPopups() {
+    if (contextMenu.visible && contextMenu.anchorCell) contextMenu.anchor.updateAnchor()
+    if (windowStack.visible && windowStack.anchorCell) windowStack.anchor.updateAnchor()
+    if (folderStack.visible && folderStack.anchorCell) folderStack.anchor.updateAnchor()
+  }
 
   // ----------------------------------------------------------------- drag
   //
@@ -1282,7 +1431,7 @@ Item {
   // brings it back. `minimizeToIcon` is macOS's "Minimize windows into
   // application icon": no thumbnails, the app's own icon stands for them.
   // Items carry only the address, so a window changing its title doesn't
-  // rebuild the dock; `since` is when it was minimized, for the pop-in.
+  // rebuild the dock; `since` is when it was minimized.
   readonly property bool minimizeToIcon: flag("minimizeToIcon", false)
   property var minimizedItems: []
   readonly property var minimizedNow: {
@@ -2605,7 +2754,7 @@ Item {
   function hitAt(card, row, cardX, cardY) {
     var inRow = row.mapFromItem(card, cardX, cardY)
     var hit = row.childAt(inRow.x, inRow.y)
-    return (hit && hit.index !== undefined && !hit.isRule) ? hit.index : -2
+    return (hit && hit.index !== undefined && hit.index >= 0 && !hit.isRule) ? hit.index : -2
   }
 
   // The settings GUI lives behind a Loader so the dock's startup cost
@@ -2914,6 +3063,8 @@ Item {
         shown: root.shownItems.length,
         display: root.displayItems.length,
         displayRev: root.displayRev,
+        cellCount: cellModel.count,
+        cellCreated: root.cellCreated,
         slot: root.slot,
         fullSlot: root.fullSlot,
         zoomAmount: root.zoomAmount,
@@ -3387,6 +3538,35 @@ Item {
       // Where the resting row starts along the edge, in window coordinates.
       readonly property int rowBase: cardOffset + Math.round((cardLen - root.contentLength) / 2)
 
+      // The card's part in the morph (see root.layoutChanging): how far each
+      // end along the edge still has to travel back to where it belongs.
+      property real cardFromStart: 0
+      property real cardFromEnd: 0
+      readonly property real cardShiftStart: cardFromStart * root.morphT
+      readonly property real cardShiftEnd: cardFromEnd * root.morphT
+      property real seenStart: 0
+      property real seenEnd: 0
+      property int seenRowBase: 0
+      readonly property int hitLen: root.vertical ? hitArea.height : hitArea.width
+      Connections {
+        target: root
+        function onLayoutChanging() {
+          dockWindow.seenStart = hitArea.mainStart + dockWindow.cardShiftStart
+          dockWindow.seenEnd = hitArea.mainStart + dockWindow.hitLen + dockWindow.cardShiftEnd
+          dockWindow.seenRowBase = dockWindow.rowBase
+        }
+        // The pointer is kept against the resting row; when that moves, the
+        // pointer has not, so the zoom stays centered under it.
+        function onLayoutSettle() {
+          if (root.zoomHover && root.zoomScreen === dockWindow.screenName)
+            root.zoomPointer += dockWindow.seenRowBase - dockWindow.rowBase
+        }
+        function onLayoutChanged() {
+          dockWindow.cardFromStart = dockWindow.seenStart - hitArea.mainStart
+          dockWindow.cardFromEnd = dockWindow.seenEnd - (hitArea.mainStart + dockWindow.hitLen)
+        }
+      }
+
       // A point in this window, in its screen's coordinates.
       function toScreen(x, y) {
         var card = root.dockRect(modelData, hyprMonitor, winMain, cardLen, cardOffset)
@@ -3394,11 +3574,15 @@ Item {
                              : { x: x + card.x - cardOffset, y: y + card.y - root.cardCrossPos }
       }
 
-      // No longer than the screen, where a card that fits leaves room to
-      // spare: labels and menus keep inside the window, and so on screen.
+      // Along the edge the window takes the whole room, whatever the card's
+      // length: it never resizes as items come and go. A resize lands a
+      // frame or more after the layout changes, and on a centered dock the
+      // compositor re-centers it, so everything mid-animation would jump.
+      // Only the card and the strip beside it take input (mask below), and
+      // the transparent rest is neither blurred nor shadowed.
       readonly property int mainCap: Math.max(root.cardMain, root.screenRoom(modelData) - sideGap)
-      implicitWidth: root.vertical ? root.windowWidth : Math.min(root.windowWidth, mainCap)
-      implicitHeight: root.vertical ? Math.min(root.windowHeight, mainCap) : root.windowHeight
+      implicitWidth: root.vertical ? root.windowWidth : mainCap
+      implicitHeight: root.vertical ? mainCap : root.windowHeight
 
       // Input is confined to the card and the strip between it and the
       // edge. The label band and the empty length either side of the card
@@ -3508,10 +3692,11 @@ Item {
           id: card
           // Inside the hit area the card sits away from the edge strip:
           // after it on left/top, before it on right/bottom.
-          x: root.vertical ? (root.edgeFirst ? root.edgeGap : hitArea.growBefore) : 0
-          y: !root.vertical ? (root.edgeFirst ? root.edgeGap : hitArea.growBefore) : 0
-          width: root.vertical ? root.cardCross : hitArea.width
-          height: root.vertical ? hitArea.height : root.cardCross
+          // Along the edge, its ends ease from where they were (the morph).
+          x: root.vertical ? (root.edgeFirst ? root.edgeGap : hitArea.growBefore) : dockWindow.cardShiftStart
+          y: !root.vertical ? (root.edgeFirst ? root.edgeGap : hitArea.growBefore) : dockWindow.cardShiftStart
+          width: root.vertical ? root.cardCross : hitArea.width + dockWindow.cardShiftEnd - dockWindow.cardShiftStart
+          height: root.vertical ? hitArea.height + dockWindow.cardShiftEnd - dockWindow.cardShiftStart : root.cardCross
           radius: root.cardRadius
           color: root.shelfColor
           borderSpec: root.dockBorder
@@ -3551,17 +3736,19 @@ Item {
           // zoomed cells place themselves along it (DockItem.pos).
           Item {
             id: row
-            readonly property int along: dockWindow.rowBase - hitArea.mainStart
+            // Less the card's own morph shift: the row stays put on screen
+            // while the card's ends ease, and the cells ease themselves.
+            readonly property real along: dockWindow.rowBase - hitArea.mainStart - dockWindow.cardShiftStart
             x: root.vertical ? Math.round((parent.width - root.slot) / 2) : along
             y: root.vertical ? along : Math.round((parent.height - root.slot) / 2)
             width:  root.vertical ? root.slot : root.contentLength
             height: root.vertical ? root.contentLength : root.slot
 
             Repeater {
-              model: root.displayItems
+              model: cellModel
 
-              // The slot itself lives in DockItem.qml; Repeater fills
-              // modelData/index, the root comes along explicitly.
+              // The slot itself lives in DockItem.qml; the Repeater fills
+              // its key, the root comes along explicitly.
               delegate: DockItem { dock: root; screenName: dockWindow.screenName; hostWindow: dockWindow }
             }
 
