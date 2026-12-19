@@ -610,7 +610,13 @@ Item {
         readonly property var appEntry: !cell.win ? null
           : (pinned && cell.dock.desktopEntry(pinned)) || cell.dock.entryForApp(cell.win.appId)
         readonly property string glyph: pinned && pinned.glyph ? String(pinned.glyph) : ""
-        readonly property int size: Math.round(thumb.width * (thumb.ready ? 0.46 : 0.9))
+        readonly property int size: Math.round(thumb.width * (thumb.ready ? 0.483 : 0.9))
+        // Icon files leave a margin around their artwork; both the artwork
+        // and a glyph's chip are drawn at this share of the box, so they match.
+        readonly property real fill: cell.dock.autoSize ? cell.dock.iconFill : 0.82
+        readonly property string iconSrc: cell.win && glyph === "" ? cell.dock.itemIcon(pinned || {}, appEntry) : ""
+        onIconSrcChanged: cell.dock.measureIcon(iconSrc)
+        Component.onCompleted: cell.dock.measureIcon(iconSrc)
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.rightMargin: thumb.ready ? Math.round(-size * 0.12) : Math.round((parent.width - size) / 2)
@@ -620,8 +626,10 @@ Item {
 
         TintedIcon {
           visible: appBadge.glyph === ""
-          anchors.fill: parent
-          source: cell.win && visible ? cell.dock.itemIcon(appBadge.pinned || {}, appBadge.appEntry) : ""
+          anchors.centerIn: parent
+          width: appBadge.size * cell.dock.opticalScale(appBadge.iconSrc)
+          height: width
+          source: appBadge.iconSrc
           sourceOversample: cell.dock.fullSlot * 2
           tinted: appBadge.pinned && typeof appBadge.pinned.tint === "boolean" ? appBadge.pinned.tint
                 : appBadge.pinned ? cell.dock.tintIcons : cell.dock.tintRunning
@@ -631,8 +639,11 @@ Item {
         // A bare glyph would get lost against the picture, so it sits on a
         // chip of the dock's own background.
         Rectangle {
+          id: glyphChip
           visible: appBadge.glyph !== ""
-          anchors.fill: parent
+          anchors.centerIn: parent
+          width: appBadge.size * appBadge.fill
+          height: width
           radius: Math.round(width * 0.2)
           color: Commons.Color.popups.background
 
@@ -654,7 +665,7 @@ Item {
             color: cell.dock.glyphColor
             font.family: Style.font.family
             // Sized by its ink, which varies a lot from glyph to glyph.
-            font.pixelSize: Math.max(1, Math.round(appBadge.size * 0.78 * 100
+            font.pixelSize: Math.max(1, Math.round(glyphChip.width * 0.78 * 100
               / Math.max(1, badgeInk.tightBoundingRect.width, badgeInk.tightBoundingRect.height)))
           }
         }
