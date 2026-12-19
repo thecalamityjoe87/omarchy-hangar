@@ -207,6 +207,7 @@ one by hand: `omarchy-hangar-config set iconSize 48` (`null` resets it).
 | `launchBounce` | `true` | Bounce an icon until its window opens, for up to 8 seconds |
 | `attentionBounce` | `true` | Bounce once when an app that isn't in focus asks for attention |
 | `minimizeToIcon` | `false` | Minimize windows into the app's icon instead of a thumbnail |
+| `reportSpots` | `true` | Tell a minimize animation add-on such as Magic Lamp (`hyprctl magiclamp`) where each window's thumbnail and app icon sit; Hangar animates nothing itself |
 | `clickToMinimize` | `false` | Click the icon of the app in focus to minimize it |
 
 **Folder stacks**

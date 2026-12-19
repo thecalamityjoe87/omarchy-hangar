@@ -1276,6 +1276,7 @@ Item {
               { key: "launchBounce", label: "Bounce icons while apps open", type: "bool", dflt: true },
               { key: "attentionBounce", label: "Bounce when an app wants attention", type: "bool", dflt: true },
               { key: "minimizeToIcon", label: "Minimize windows into app icon", type: "bool", dflt: false },
+              { key: "reportSpots", label: "Tell minimize animations where windows go", type: "bool", dflt: true },
               { key: "clickToMinimize", label: "Click a focused app to minimize it", type: "bool", dflt: false },
 
               { section: "WINDOW PREVIEWS" },

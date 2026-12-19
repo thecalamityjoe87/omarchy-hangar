@@ -1465,6 +1465,105 @@ Item {
     return null
   }
 
+  // --------------------------------------------- where windows belong
+  //
+  // Hangar animates no window itself. A compositor add-on that animates
+  // minimizing (such as thecalamityjoe87.magic-lamp) can't see inside the dock,
+  // so `reportSpots` (default on) tells it, through `hyprctl magiclamp spots`,
+  // where each window belongs: its minimized thumbnail ("win:<address>"), the
+  // icon of its app ("icon:<address>"), and where the next thumbnail will go
+  // ("next", the Trash's place, which it moves along from). Resting places, in
+  // global logical coordinates, sent only when they change. Without such an
+  // add-on the command fails quietly.
+  readonly property bool reportSpots: flag("reportSpots", true)
+  property var sentSpots: ({})
+
+  function spotsFor() {
+    var byScreen = {}
+    var thumb = 2 * Math.round(slot * (tiles ? 0.84 : 0.96) / 2)
+    var icon = Math.round(slot * 0.8)
+    var fmt = function (key, x, y, side) {
+      return key + "=" + (x - side / 2).toFixed(1) + "," + (y - side / 2).toFixed(1) + "," + side + "," + side
+    }
+    for (var i = 0; i < cells.length; i++) {
+      var c = cells[i]
+      var w = c.hostWindow
+      if (!w || !w.modelData || !c.modelData || c.index < 0 || c.index >= displayItems.length) continue
+      var scr = w.modelData
+      var name = w.screenName
+      var list = byScreen[name] || (byScreen[name] = { spots: [], trash: null, last: null })
+      var at = restingCenter(c)
+      var gx = at.x + scr.x, gy = at.y + scr.y
+      if (c.isWindow && c.modelData.address) {
+        list.spots.push(fmt("win:" + c.modelData.address, gx, gy, thumb))
+      } else if (!c.isFixed && c.wins && c.wins.length > 0) {
+        for (var k = 0; k < c.wins.length; k++) {
+          var addr = hyprWindow(c.wins[k]).address
+          if (addr) list.spots.push(fmt("icon:" + addr, gx, gy, icon))
+        }
+      }
+      if (c.modelData.__fixed === "trash") list.trash = { x: gx, y: gy }
+      if (!list.last || c.index > list.last.index) list.last = { index: c.index, x: gx, y: gy }
+    }
+    for (var n in byScreen) {
+      var l = byScreen[n]
+      var step = slot + gap
+      var next = minimizeToIcon ? null
+        : l.trash ? l.trash
+        : l.last ? (vertical ? { x: l.last.x, y: l.last.y + step } : { x: l.last.x + step, y: l.last.y })
+        : null
+      if (next) l.spots.push(fmt("next", next.x, next.y, thumb))
+    }
+    return byScreen
+  }
+
+  function sendSpots() {
+    if (!reportSpots || !active) return
+    var byScreen = spotsFor()
+    var sent = {}
+    for (var n in byScreen) {
+      var line = byScreen[n].spots.join(" ")
+      sent[n] = line
+      if (sentSpots[n] === line) continue
+      Util.execArgv(["hyprctl", "magiclamp", "spots", n].concat(byScreen[n].spots))
+    }
+    // A screen whose dock went away: forget its places.
+    for (var o in sentSpots)
+      if (sent[o] === undefined) Util.execArgv(["hyprctl", "magiclamp", "spots", o])
+    sentSpots = sent
+  }
+
+  Timer { id: spotsTimer; interval: 40; onTriggered: root.sendSpots() }
+  onDisplayItemsChanged: spotsTimer.restart()
+  onCellPosChanged: spotsTimer.restart()
+  onSlotChanged: spotsTimer.restart()
+  onLayoutChanged: spotsTimer.restart()
+  onReportSpotsChanged: { sentSpots = ({}); spotsTimer.restart() }
+  Connections {
+    target: Hyprland
+    enabled: root.reportSpots
+    function onRawEvent(event) {
+      var n = event ? String(event.name) : ""
+      if (n === "openwindow" || n === "closewindow" || n === "movewindowv2" || n === "monitoradded" || n === "monitorremoved")
+        spotsTimer.restart()
+    }
+  }
+  // Hyprland's window list, and which Wayland window each one is, arrive
+  // over the first moments after the shell starts.
+  Connections {
+    target: Hyprland.toplevels
+    enabled: root.reportSpots
+    function onValuesChanged() { spotsTimer.restart() }
+  }
+  Timer {
+    property int left: 4
+    interval: 1000; repeat: true; running: root.reportSpots && root.active && left > 0
+    onTriggered: { left--; root.sendSpots() }
+  }
+  // The add-on may load after the dock, or be reloaded: say it all again now
+  // and then. Only changed lines are sent otherwise.
+  Timer { interval: 30000; running: root.reportSpots && root.active; repeat: true; onTriggered: { root.sentSpots = ({}); root.sendSpots() } }
+
   function entryForApp(appId) { return appId ? running.entryFor(appId) : null }
 
   // The pinned item a window belongs to, or null: its thumbnail wears the

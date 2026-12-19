@@ -644,7 +644,12 @@ Item {
           }
           Text {
             textFormat: Text.PlainText
-            anchors.centerIn: parent
+            // Centered by its ink too: glyphs sit unevenly in their line box.
+            // badgeInk is measured at 100 px.
+            readonly property real inkScale: font.pixelSize / 100
+            x: parent.width / 2 - (badgeInk.tightBoundingRect.x + badgeInk.tightBoundingRect.width / 2) * inkScale
+            y: parent.height / 2 - baselineOffset
+               - (badgeInk.tightBoundingRect.y + badgeInk.tightBoundingRect.height / 2) * inkScale
             text: appBadge.glyph
             color: cell.dock.glyphColor
             font.family: Style.font.family
