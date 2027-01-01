@@ -218,7 +218,7 @@ one by hand: `omarchy-hangar-config set iconSize 48` (`null` resets it).
 | `stacks` | `~/Downloads` | List of `{ "path", "label", "sort", "display", "view" }`; only `path` is required, and the rest override the defaults below |
 | `stackSort` | `"added"` | `"added"`, `"modified"`, `"name"` or `"kind"` |
 | `stackDisplay` | `"stack"` | `"stack"` (newest files piled up) or `"folder"` |
-| `stackView` | `"auto"` | `"fan"`, `"grid"`, `"list"`, or `"auto"`: a fan for up to 12 items on a bottom dock, otherwise a grid |
+| `stackView` | `"auto"` | `"fan"`, `"grid"`, `"list"`, or `"auto"`: a fan for up to 12 items (fewer if the screen is too short for them) on a bottom dock, otherwise a grid |
 
 **Window previews**
 

@@ -2639,6 +2639,14 @@ Item {
     return { x: x, y: across }
   }
 
+  // The height a popup above a bottom dock has on `scr`, clear of what the
+  // bar and other panels reserve.
+  function popupRoomAbove(scr) {
+    var m = Hyprland.monitorFor(scr)
+    var res = m && m.lastIpcObject && m.lastIpcObject.reserved || [0, 0, 0, 0]
+    return scr.height - (res[1] || 0) - (res[3] || 0) - edgeGap - cardCross - Style.spacing.sm
+  }
+
   // Main-axis offset of a card of the given length inside a window of the
   // given length, per `align`. Center is the layer-shell default placement
   // of the window itself; start/end anchor the window to that side and put

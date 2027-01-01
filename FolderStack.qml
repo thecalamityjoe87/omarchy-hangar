@@ -12,7 +12,8 @@ import qs.Ui
 //   grid  a card of icons with names, scrolling past four rows; clicking a
 //         folder opens it in place, with a back button.
 //   list  the same as compact rows.
-//   auto  fan for a short folder on a bottom dock, grid otherwise.
+//   auto  fan for a folder short enough to fit one on a bottom dock, grid
+//         otherwise.
 //
 // Clicking a file opens it with its default app; clicking outside, or the
 // stack's icon again, folds it. Pictures show as thumbnails.
@@ -36,7 +37,14 @@ PopupWindow {
   readonly property var files: !stack ? []
     : dock.sortFiles(trail.length > 0 ? subItems : dock.stackData[rootPath], stack.sort)
 
-  readonly property int fanMax: 12
+  // As many files as fit between the dock and whatever is reserved at the
+  // top of the screen (the bar), one row being "Open in Files"; 12 at most.
+  readonly property int fanMax: {
+    var w = anchorCell ? anchorCell.QsWindow.window : null
+    var room = w && w.screen ? dock.popupRoomAbove(w.screen) : 0
+    if (room <= 0) return 12
+    return Math.max(1, Math.min(12, Math.floor((room - pad * 2) / fanRow) - 1))
+  }
   readonly property string view: {
     if (!stack) return "grid"
     var v = stack.view
@@ -126,7 +134,12 @@ PopupWindow {
   readonly property int fanRow: fanIcon + Style.space(10)
   readonly property int fanLabel: Style.space(220)
   readonly property int fanGap: Style.space(10)
-  readonly property int fanArc: Style.space(70)
+  // Every fan follows the same large circle, its radius counted in rows: a
+  // short one stays nearly upright, and a longer one leans further along
+  // the same curve instead of squeezing the whole bend into a few rows.
+  readonly property real fanRadius: 70
+  function fanDrift(row) { return fanRow * row * row / (2 * fanRadius) }
+  readonly property int fanArc: Math.ceil(fanDrift(fanRows - 1))
   readonly property var fanFiles: files.slice(0, fanMax)
   readonly property int fanRows: fanFiles.length + 1
   readonly property int fanHalf: Math.max(fanLabel + fanGap + fanIcon / 2, fanArc + fanIcon / 2 + pad)
@@ -302,7 +315,6 @@ PopupWindow {
         required property int index
         readonly property bool isOpen: index === pop.fanRows - 1
         readonly property var file: isOpen ? null : pop.fanFiles[index]
-        readonly property real u: pop.fanRows > 1 ? index / (pop.fanRows - 1) : 0
         readonly property bool hot: hover.hovered
 
         width: pop.fanHalf * 2
@@ -314,11 +326,12 @@ PopupWindow {
         opacity: Math.min(1, pop.t * 1.4)
         z: hot ? 2 : 0
 
-        readonly property real iconX: pop.fanCenter + pop.fanArc * u * u * pop.t
+        readonly property real iconX: pop.fanCenter + pop.fanDrift(index) * pop.t
         transform: Rotation {
           origin.x: fanRow.iconX
           origin.y: fanRow.height / 2
-          angle: 9 * fanRow.u * fanRow.u * pop.t
+          // Square to the curve at this row.
+          angle: fanRow.index / pop.fanRadius * 180 / Math.PI * pop.t
         }
 
         Item {
